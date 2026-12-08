@@ -111,7 +111,7 @@ class TravelRetriever(private val data: TravelGuideData) {
     }
 
     private class Intent(regex: String, val matches: (TravelVenue) -> Boolean) {
-        val pattern = Regex("(?U)$regex")
+        val pattern = unicodeRegex(regex)
     }
 
     companion object {
@@ -122,7 +122,18 @@ class TravelRetriever(private val data: TravelGuideData) {
         private val VENUE_WEIGHTS = doubleArrayOf(10.0, 8.0, 3.0, 2.0, 1.0, 2.0)
         private val DROPPED_WEIGHTS = doubleArrayOf(1.0)
 
-        private val WORD = Regex("(?U)\\w+")
+        /**
+         * Python's Unicode `\w` and `\b`, spelled out. The JVM's `\w` is
+         * ASCII-only unless `(?U)` is set, and Android's ICU regex rejects
+         * `(?U)` outright (PatternSyntaxException the first time this class
+         * loads). Explicit classes mean the same on both.
+         */
+        private const val W = "[\\p{L}\\p{N}_]"
+        private const val B = "(?:(?<!$W)(?=$W)|(?<=$W)(?!$W))"
+
+        private fun unicodeRegex(pattern: String): Regex = Regex(pattern.replace("\\b", B).replace("\\w", W))
+
+        private val WORD = unicodeRegex("\\w+")
         private val GENERAL_SKIP = setOf("theatre", "other", "temple_cultural")
         private val CITY_WORDS = setOf("colombo", "kaunas", "paphos", "pafos", "sarajevo", "pristina", "prishtina")
 
@@ -151,8 +162,8 @@ class TravelRetriever(private val data: TravelGuideData) {
             ),
         )
 
-        private val GENERAL = Regex(
-            "(?U)\\b(tour|trip|things to do|what to do|(what|where) (should|can|could) (we|i) (do|go|visit|take)|" +
+        private val GENERAL = unicodeRegex(
+            "\\b(tour|trip|things to do|what to do|(what|where) (should|can|could) (we|i) (do|go|visit|take)|" +
                 "where (to|can we|should we|could we) go|where\\s*\\?|recommend\\w*|ideas?|activit\\w*|day out|sightseeing|attractions?|places?)\\b",
         )
 

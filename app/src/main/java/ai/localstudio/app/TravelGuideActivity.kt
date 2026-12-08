@@ -137,7 +137,11 @@ class TravelGuideActivity : AppCompatActivity() {
             DownloadState.Installed -> getString(R.string.travel_model_ready, seed.title)
             is DownloadState.Running -> getString(R.string.travel_model_downloading, (state.progress.fraction * 100).toInt())
             is DownloadState.Resolving -> getString(R.string.travel_model_downloading, 0)
-            is DownloadState.Failed -> getString(R.string.travel_model_failed, state.message)
+            is DownloadState.Failed -> if (looksOffline(state.message)) {
+                getString(R.string.travel_model_offline)
+            } else {
+                getString(R.string.travel_model_failed, state.message)
+            }
             is DownloadState.Paused, DownloadState.Idle -> getString(R.string.travel_model_missing)
         }
         binding.travelDownloadButton.visibility = when (state) {
@@ -145,6 +149,11 @@ class TravelGuideActivity : AppCompatActivity() {
             else -> View.GONE
         }
     }
+
+    /** A real phone report: "Unable to resolve host huggingface.co" with Wi-Fi off. Say that plainly. */
+    private fun looksOffline(message: String): Boolean =
+        listOf("resolve host", "UnknownHost", "No address associated", "Network is unreachable", "failed to connect", "timeout")
+            .any { message.contains(it, ignoreCase = true) }
 
     private fun ask() {
         val data = data ?: return

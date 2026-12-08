@@ -626,6 +626,7 @@
     <string name="travel_model_ready">Model: %1$s (offline)</string>
     <string name="travel_model_downloading">Downloading the travel model… %1$d%%</string>
     <string name="travel_model_failed">Download failed: %1$s</string>
+    <string name="travel_model_offline">No internet connection, so the travel model could not be downloaded. Connect to Wi-Fi or mobile data and press Download again.</string>
     <string name="travel_model_missing">The travel model (about 510 MB) is downloaded once from Hugging Face. After that everything works offline.</string>
     <string name="travel_caveat">Answers come only from checked venue data for Colombo, Kaunas, Paphos, Pristina and Sarajevo. Check opening hours and prices before you go.</string>
     <string-array name="travel_examples" translatable="false">

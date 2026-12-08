@@ -622,6 +622,7 @@
     <string name="travel_model_ready">Модель: %1$s (офлайн)</string>
     <string name="travel_model_downloading">Скачивается модель путеводителя… %1$d%%</string>
     <string name="travel_model_failed">Ошибка загрузки: %1$s</string>
+    <string name="travel_model_offline">Нет подключения к интернету, модель путеводителя не скачалась. Подключитесь к Wi-Fi или мобильному интернету и нажмите «Скачать» ещё раз.</string>
     <string name="travel_model_missing">Модель путеводителя (около 510 МБ) скачивается один раз с Hugging Face. Дальше всё работает офлайн.</string>
     <string name="travel_caveat">Ответы только из проверенных данных о местах в Коломбо, Каунасе, Пафосе, Приштине и Сараево. Часы работы и цены лучше уточнить перед поездкой.</string>
 </resources>
