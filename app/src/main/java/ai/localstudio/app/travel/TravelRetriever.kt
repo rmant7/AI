@@ -19,10 +19,16 @@ class TravelRetriever(private val data: TravelGuideData) {
 
     data class Hit(val venue: TravelVenue, val score: Double)
 
-    data class Result(val venues: List<Hit>, val dropped: List<DroppedSeed>) {
+    /** [compact]: list answers only need each venue's name and kind, so the cards are cut to a few lines (see [forPrompt]). */
+    data class Result(
+        val venues: List<Hit>,
+        val dropped: List<DroppedSeed>,
+        val compact: Boolean = false,
+        val keepPrices: Boolean = false,
+    ) {
         /** The text that goes after "Context:" in the prompt. */
         fun formatContext(): String {
-            val parts = venues.map { it.venue.card } +
+            val parts = venues.map { if (compact) compactCard(it.venue.card, keepPrices) else it.venue.card } +
                 dropped.map { "[checked-and-dropped] ${it.seed} | status: ${it.status} | ${it.reason}" }
             return if (parts.isEmpty()) NO_MATCH else parts.joinToString("\n\n")
         }
@@ -93,6 +99,26 @@ class TravelRetriever(private val data: TravelGuideData) {
         return Result(venues, named.dropped)
     }
 
+    /**
+     * [retrieveSmart], trimmed for a phone. The prompt is read by the CPU
+     * before the first word comes out (~1,000 tokens for a list on a
+     * Snapdragon 685 is most of the wait), so:
+     * - a question that clearly names one venue gets that venue's card only
+     *   (measured on the 192 casual test questions: 91% content-correct vs
+     *   89% with three cards);
+     * - a list or "what can we do" answer (4+ venues) gets short cards:
+     *   header, About, Ages, Indoor (plus Prices for "free"/"cheap" questions),
+     *   about half the text, the same lists in that test.
+     */
+    fun forPrompt(question: String, city: String?): Result {
+        val res = retrieveSmart(question, city)
+        return when {
+            res.venues.size > 3 -> res.copy(compact = true, keepPrices = PRICE_WORDS.containsMatchIn(question.lowercase()))
+            res.venues.size > 1 && res.venues[0].score < -10 -> res.copy(venues = res.venues.take(1))
+            else -> res
+        }
+    }
+
     /** One venue per kind, verified first: for "what can we do in X" questions. */
     fun generalPicks(city: String, n: Int): List<Hit> {
         val out = ArrayList<Hit>()
@@ -115,6 +141,16 @@ class TravelRetriever(private val data: TravelGuideData) {
     }
 
     companion object {
+        private val COMPACT_KEEP = listOf("About:", "Ages:", "Indoor:", "Closed:", "Free entry:", "For kids:")
+        private val PRICE_WORDS = Regex("free|cheap|price|cost|ticket|budget")
+
+        /** A card cut to what a list answer needs: the header line (id, name, kind) and a few short lines. */
+        fun compactCard(card: String, keepPrices: Boolean): String {
+            val lines = card.split('\n')
+            val keep = if (keepPrices) COMPACT_KEEP + "Prices:" else COMPACT_KEEP
+            return (listOf(lines.first()) + lines.drop(1).filter { line -> keep.any { line.startsWith(it) } }).joinToString("\n")
+        }
+
         const val NO_MATCH = "(no matching venues found)"
         private const val OUTSIDE_CITY = "outside_city"
 
@@ -266,6 +302,16 @@ object TravelAnswerText {
 
     /** Venue ids the answer cites, in order of first mention. */
     fun citedIds(answer: String): List<String> = CITATION.findAll(answer).map { it.groupValues[1] }.distinct().toList()
+
+    /** Text still streaming in, ready to show: cleaned, citations removed, a half-written "[city/sl" cut off. */
+    fun forDisplay(partial: String): String {
+        var text = clean(partial)
+        val open = text.lastIndexOf('[')
+        if (open >= 0 && text.indexOf(']', open) < 0) text = text.substring(0, open)
+        val marker = text.lastIndexOf('<')
+        if (marker >= 0 && text.indexOf('>', marker) < 0) text = text.substring(0, marker)
+        return withoutCitations(text)
+    }
 
     /** The answer without its "[city/slug]" citations, for reading. */
     fun withoutCitations(answer: String): String =

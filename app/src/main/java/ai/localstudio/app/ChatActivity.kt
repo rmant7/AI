@@ -442,6 +442,8 @@ class ChatActivity : AppCompatActivity() {
             }
         }
 
+        if (attachment == NodeValue.Empty && attachedDocuments.isEmpty() && sendTravel(text, history)) return
+
         generationJob = lifecycleScope.launch {
             // A placeholder bubble appears immediately, then grows in place
             // as chunks arrive — every runtime already streams token by
@@ -1180,6 +1182,106 @@ class ChatActivity : AppCompatActivity() {
         val text = if (recordingPrefix.isBlank()) recognized else "$recordingPrefix $recognized"
         binding.input.setText(text)
         binding.input.setSelection(text.length)
+    }
+
+    private var travelAnswerer: ai.localstudio.app.travel.TravelGuideAnswerer? = null
+
+    /**
+     * The chat's turn when its only model is TravelModel (the travel guide's
+     * fine-tune): that model answers from retrieved venue cards and refuses
+     * everything else, so a plain chat turn got "I don't have verified
+     * information" for every message. A message naming one of the guide's
+     * cities (typos forgiven: "Pristine", "Colombia"), or following up on
+     * one named earlier, goes the Travel guide's way: retrieval, then the
+     * model with the cards. Anything else gets a short note on what to ask,
+     * instantly, without running the model. False for every other model.
+     */
+    private fun sendTravel(text: String, history: List<ConversationTurn>): Boolean {
+        val data = runCatching { ai.localstudio.app.travel.TravelGuideAnswerer.loadData(this) }.getOrNull() ?: return false
+        if (!container.chatUsesTravelModel(data.modelRepo)) return false
+        val answerer = travelAnswerer ?: ai.localstudio.app.travel.TravelGuideAnswerer(container, data).also { travelAnswerer = it }
+        val direct = answerer.cities.find(text)
+        val match = direct ?: history.asReversed()
+            .filter { it.role == Message.ROLE_USER }
+            .firstNotNullOfOrNull { answerer.cities.find(it.text) }
+        val startedAt = System.currentTimeMillis()
+        if (match == null) {
+            container.appLog.record("TRAVEL_CHAT", "no city in the message: guide note")
+            adapter.add(
+                Message.assistant(body = getString(R.string.travel_chat_intro, data.cities.joinToString(", ")), details = null)
+                    .copy(timestamp = startedAt),
+            )
+            binding.messages.scrollToPosition(adapter.itemCount - 1)
+            persist()
+            isGenerating = false
+            setBusy(false)
+            return true
+        }
+        val question = if (direct != null) answerer.cities.normalize(text, direct) else text
+        val retrieved = answerer.retriever.forPrompt(question, match.city)
+        container.appLog.record("TRAVEL_CHAT", "${match.city}: ${question.length} chars, cards ${retrieved.venues.map { it.venue.id }}")
+
+        generationJob = lifecycleScope.launch {
+            adapter.add(Message.assistant(body = "…", details = null).copy(timestamp = startedAt))
+            val placeholderIndex = adapter.lastIndex()
+            binding.messages.scrollToPosition(placeholderIndex)
+            val partial = MutableStateFlow<String?>(null)
+            val renderJob = launch {
+                var lastRendered: String? = null
+                while (isActive) {
+                    val shown = partial.value
+                    if (!shown.isNullOrBlank() && shown != lastRendered) {
+                        adapter.update(placeholderIndex, Message.assistant(body = shown, details = null).copy(timestamp = startedAt))
+                        lastRendered = shown
+                    }
+                    delay(RENDER_INTERVAL_MS)
+                }
+            }
+            GenerationKeepAliveService.begin(this@ChatActivity)
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    runCatching { answerer.answer(retrieved, question) { partial.value = it } }
+                }
+            } finally {
+                GenerationKeepAliveService.end(this@ChatActivity)
+            }
+            renderJob.cancel()
+            isGenerating = false
+            generationJob = null
+            setBusy(false)
+            if (stoppedByUser) {
+                stoppedByUser = false
+                adapter.update(placeholderIndex, Message.error(body = getString(R.string.chat_stopped), details = null))
+            } else {
+                result
+                    .onSuccess { reply ->
+                        val body = reply?.let {
+                            ai.localstudio.app.travel.TravelAnswerText.withoutCitations(ai.localstudio.app.travel.TravelAnswerText.clean(it.raw))
+                        }?.ifBlank { null } ?: getString(if (reply == null) R.string.travel_model_missing else R.string.chat_empty_answer)
+                        val ms = System.currentTimeMillis() - startedAt
+                        container.appLog.record("TRAVEL_CHAT", "done in $ms ms")
+                        adapter.update(
+                            placeholderIndex,
+                            Message.assistant(
+                                body = body,
+                                details = getString(R.string.travel_chat_details, match.city, retrieved.venues.size) +
+                                    " · " + getString(R.string.chat_detail_duration_ms, ms),
+                            ).copy(timestamp = startedAt),
+                        )
+                    }
+                    .onFailure { error ->
+                        val body = when (error) {
+                            is OperationTimeoutException -> getString(R.string.chat_timeout_message, error.limitMs / 1000)
+                            else -> error.message ?: error.toString()
+                        }
+                        container.appLog.record("GENERATION_ERROR", "travel chat: ${error.javaClass.simpleName}: $body")
+                        adapter.update(placeholderIndex, Message.error(body = body, details = error.javaClass.simpleName))
+                    }
+            }
+            binding.messages.scrollToPosition(adapter.itemCount - 1)
+            persist()
+        }
+        return true
     }
 
     /**

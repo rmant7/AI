@@ -17,12 +17,11 @@ import ai.localstudio.app.databinding.ActivityTravelGuideBinding
 import ai.localstudio.app.llama.GenerationKeepAliveService
 import ai.localstudio.app.models.DownloadState
 import ai.localstudio.app.travel.TravelAnswerText
+import ai.localstudio.app.travel.TravelGuideAnswerer
 import ai.localstudio.app.travel.TravelGuideData
 import ai.localstudio.app.travel.TravelRetriever
 import ai.localstudio.app.travel.TravelVenue
-import ai.localstudio.core.engine.UserRequest
 import ai.localstudio.core.runtime.OperationTimeoutException
-import ai.localstudio.core.runtime.withOperationTimeout
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +49,7 @@ class TravelGuideActivity : AppCompatActivity() {
     private lateinit var container: AppContainer
     private var data: TravelGuideData? = null
     private var retriever: TravelRetriever? = null
+    private var answerer: TravelGuideAnswerer? = null
     private var city: String? = null
     private var askJob: Job? = null
 
@@ -62,7 +62,7 @@ class TravelGuideActivity : AppCompatActivity() {
         setTitle(R.string.menu_travel_guide)
         container = AppContainer.get(this)
 
-        val loaded = runCatching { load(this) }
+        val loaded = runCatching { TravelGuideAnswerer.loadData(this) }
             .onFailure { container.appLog.record("TRAVEL", "LOAD FAILED: ${it.javaClass.simpleName}: ${it.message}") }
             .getOrNull()
         if (loaded == null) {
@@ -71,7 +71,8 @@ class TravelGuideActivity : AppCompatActivity() {
             return
         }
         data = loaded
-        retriever = TravelRetriever(loaded)
+        answerer = TravelGuideAnswerer(container, loaded)
+        retriever = answerer?.retriever
 
         val prefs = getPreferences(MODE_PRIVATE)
         binding.travelCityInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, loaded.cities))
@@ -158,6 +159,7 @@ class TravelGuideActivity : AppCompatActivity() {
     private fun ask() {
         val data = data ?: return
         val retriever = retriever ?: return
+        val answerer = answerer ?: return
         val city = city ?: return
         val question = binding.travelQuestionInput.text?.toString()?.trim().orEmpty()
         if (question.isEmpty() || askJob?.isActive == true) return
@@ -167,7 +169,7 @@ class TravelGuideActivity : AppCompatActivity() {
         }
         hideKeyboard()
 
-        val retrieved = retriever.retrieveSmart(question, city)
+        val retrieved = retriever.forPrompt(question, city)
         binding.travelAnswer.text = "…"
         binding.travelPlaces.removeAllViews()
         setBusy(true)
@@ -177,30 +179,20 @@ class TravelGuideActivity : AppCompatActivity() {
         val app = applicationContext
         askJob = lifecycleScope.launch {
             GenerationKeepAliveService.begin(app)
+            val startedAt = System.currentTimeMillis()
             try {
-                val (answer, contextText) = withContext(Dispatchers.IO) {
-                    val source = container.travelGuideSource(data.modelRepo, data.systemPrompt)
-                        ?: throw IllegalStateException(getString(R.string.travel_model_missing))
-                    val contextText = fitContext(retrieved, question, source.contextTokens)
-                    val reply = container.heavyOperations.track {
-                        withOperationTimeout(GENERATION_TIMEOUT_MS, GENERATION_DEADLINE_MS) {
-                            source.orchestrator.handle(
-                                UserRequest(
-                                    conversationId = "travel-" + System.currentTimeMillis(),
-                                    text = "Context:\n$contextText\n\nQuestion: $question",
-                                    memoryEnabled = false,
-                                ),
-                            )
-                        }
-                    }
-                    reply.text to contextText
+                val reply = withContext(Dispatchers.IO) {
+                    answerer.answer(retrieved, question) { partial ->
+                        // Shown as it is written: on a phone the first words come long before the last.
+                        if (partial.isNotBlank()) runOnUiThread { if (askJob?.isActive == true) binding.travelAnswer.text = partial }
+                    } ?: throw IllegalStateException(getString(R.string.travel_model_missing))
                 }
-                showAnswer(TravelAnswerText.clean(answer), contextText, data)
-                container.appLog.record("TRAVEL", "done, ${answer.length} chars back")
+                showAnswer(TravelAnswerText.clean(reply.raw), reply.contextText, data)
+                container.appLog.record("TRAVEL", "done in ${System.currentTimeMillis() - startedAt} ms, ${reply.raw.length} chars back, context ${reply.contextText.length} chars")
             } catch (e: OperationTimeoutException) {
                 binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, e.limitMs / 1000)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, GENERATION_TIMEOUT_MS / 1000)
+                binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, TravelGuideAnswerer.GENERATION_TIMEOUT_MS / 1000)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -211,20 +203,6 @@ class TravelGuideActivity : AppCompatActivity() {
                 setBusy(false)
             }
         }
-    }
-
-    /**
-     * The retrieved cards, dropping from the end until the prompt fits the
-     * context engine's budget (75% of the window, ~4 chars a token): a user
-     * message over budget would be dropped whole, leaving the model nothing.
-     */
-    private fun fitContext(result: TravelRetriever.Result, question: String, contextTokens: Int): String {
-        val maxChars = ((contextTokens * 0.75).toInt() - 150) * 4 - question.length - 40
-        var trimmed = result
-        while (trimmed.venues.size > 1 && trimmed.formatContext().length > maxChars) {
-            trimmed = trimmed.copy(venues = trimmed.venues.dropLast(1))
-        }
-        return trimmed.formatContext()
     }
 
     private fun showAnswer(answer: String, contextText: String, data: TravelGuideData) {
@@ -267,14 +245,5 @@ class TravelGuideActivity : AppCompatActivity() {
 
     private companion object {
         const val PREF_CITY = "travel_city"
-        const val GENERATION_TIMEOUT_MS = 120_000L
-        const val GENERATION_DEADLINE_MS = 300_000L
-
-        @Volatile
-        var cached: TravelGuideData? = null
-
-        fun load(activity: AppCompatActivity): TravelGuideData = cached ?: TravelGuideData.parse(
-            activity.assets.open(TravelGuideData.ASSET_PATH).bufferedReader(Charsets.UTF_8).use { it.readText() },
-        ).also { cached = it }
     }
 }

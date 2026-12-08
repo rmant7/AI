@@ -3137,6 +3137,18 @@ class AppContainer private constructor(private val context: Context) {
         downloads.start(travelGuideSeed(repoId))
     }
 
+    /**
+     * Whether the main chat's only answerer right now is the travel guide
+     * model. That model was fine-tuned to answer from retrieved venue cards
+     * and refuses anything else, so the chat sends it travel questions the
+     * Travel guide's way (see ChatActivity.sendTravel).
+     */
+    fun chatUsesTravelModel(repoId: String): Boolean {
+        orchestrator()
+        val id = travelGuideSeed(repoId).id
+        return lastCandidates.isNotEmpty() && lastCandidates.all { it.model.id.startsWith(id) }
+    }
+
     /** [orchestrator] answers one travel question; [contextTokens] is the window the model is loaded with. */
     class TravelGuideSource(val label: String, val orchestrator: Orchestrator, val contextTokens: Int)
 
