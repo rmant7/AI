@@ -611,4 +611,27 @@
     <string name="models_nano_not_downloaded">Not downloaded in AICore yet</string>
     <string name="models_nano_open">AICore</string>
     <string name="check_tokens_so_far">(%1$d tokens so far)</string>
+
+    <!-- Travel guide (TravelGuideActivity). The model answers in English only. -->
+    <string name="menu_travel_guide">Travel guide</string>
+    <string name="travel_city_hint">City</string>
+    <string name="travel_question_hint">Ask about places for kids (in English)</string>
+    <string name="travel_ask">Ask</string>
+    <string name="travel_show_context">What the model saw</string>
+    <string name="travel_hide_context">Hide what the model saw</string>
+    <string name="travel_open_map">📍 %1$s</string>
+    <string name="travel_no_maps_app">No maps app installed</string>
+    <string name="travel_empty_answer">The model returned no answer. Try asking in other words.</string>
+    <string name="travel_load_failed">Could not load the travel data.</string>
+    <string name="travel_model_ready">Model: %1$s (offline)</string>
+    <string name="travel_model_downloading">Downloading the travel model… %1$d%%</string>
+    <string name="travel_model_failed">Download failed: %1$s</string>
+    <string name="travel_model_missing">The travel model (about 510 MB) is downloaded once from Hugging Face. After that everything works offline.</string>
+    <string name="travel_caveat">Answers come only from checked venue data for Colombo, Kaunas, Paphos, Pristina and Sarajevo. Check opening hours and prices before you go.</string>
+    <string-array name="travel_examples" translatable="false">
+        <item>What can we do with kids?</item>
+        <item>Is there a zoo?</item>
+        <item>Something for a rainy day?</item>
+        <item>Where can kids swim?</item>
+    </string-array>
 </resources>

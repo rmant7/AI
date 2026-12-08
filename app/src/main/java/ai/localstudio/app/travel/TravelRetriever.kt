@@ -1,0 +1,262 @@
+package ai.localstudio.app.travel
+
+import java.text.Normalizer
+import kotlin.math.ln
+
+/**
+ * Picks the venue cards a question needs, for [TravelGuideData]. A straight
+ * port of `retrieve_smart` from the TravelModel repo (scripts/retrieve.py):
+ * the model was fine-tuned and evaluated on exactly that context, so the
+ * ranking here has to match it, not just be "similar".
+ *
+ * Android's bundled SQLite often has no FTS5, so FTS5's `bm25()` is
+ * re-implemented over pre-tokenized fields ([Bm25]). TravelRetrieverTest
+ * checks this class against outputs recorded from the Python version.
+ *
+ * Pure Kotlin, no Android types: runs in a plain JVM unit test.
+ */
+class TravelRetriever(private val data: TravelGuideData) {
+
+    data class Hit(val venue: TravelVenue, val score: Double)
+
+    data class Result(val venues: List<Hit>, val dropped: List<DroppedSeed>) {
+        /** The text that goes after "Context:" in the prompt. */
+        fun formatContext(): String {
+            val parts = venues.map { it.venue.card } +
+                dropped.map { "[checked-and-dropped] ${it.seed} | status: ${it.status} | ${it.reason}" }
+            return if (parts.isEmpty()) NO_MATCH else parts.joinToString("\n\n")
+        }
+    }
+
+    private val venueDocs = data.venues.map { it.fields }
+    private val droppedDocs = data.dropped.map { listOf(it.tokens) }
+
+    /** Plain keyword search (Python `retrieve`): top [k] venues by bm25, plus up to 2 dropped seeds. */
+    fun retrieve(question: String, city: String?, k: Int = 3): Result {
+        val terms = queryTerms(question)
+        if (terms.isEmpty()) return Result(emptyList(), emptyList())
+        val venues = Bm25.search(venueDocs, VENUE_WEIGHTS, terms).entries
+            .filter { city == null || data.venues[it.key].city.equals(city, ignoreCase = true) }
+            .sortedWith(compareBy<Map.Entry<Int, Double>> { it.value }.thenBy { it.key })
+            .take(k)
+            .map { Hit(data.venues[it.key], it.value) }
+        val dropped = Bm25.search(droppedDocs, DROPPED_WEIGHTS, terms).entries
+            .filter { city == null || data.dropped[it.key].city.equals(city, ignoreCase = true) }
+            .sortedWith(compareBy<Map.Entry<Int, Double>> { it.value }.thenBy { it.key })
+            .take(2)
+            .map { data.dropped[it.key] }
+        return Result(venues, dropped)
+    }
+
+    /**
+     * Category-aware retrieval (Python `retrieve_smart`): "which museums",
+     * "where can kids swim", "rainy day" also pull every venue of that kind
+     * in the city, so list questions see all candidates; general "what can
+     * we do" questions get one venue per kind; a known city never gets an
+     * empty context (the model learned that empty means "unknown city").
+     */
+    fun retrieveSmart(question: String, city: String?, k: Int = 3, kList: Int = 5, kMax: Int = 6): Result {
+        val lower = question.lowercase()
+        val intents = INTENTS.filter { it.pattern.containsMatchIn(lower) }
+        if (intents.isEmpty()) {
+            val res = retrieve(question, city, k)
+            val strong = res.venues.isNotEmpty() && res.venues[0].score < -5
+            return when {
+                city != null && !strong && GENERAL.containsMatchIn(lower) -> res.copy(venues = generalPicks(city, 5))
+                city != null && res.venues.isEmpty() -> res.copy(venues = generalPicks(city, 3))
+                else -> res
+            }
+        }
+        // Name-like words left after removing intent and city words.
+        var rest = lower
+        for (intent in INTENTS) rest = intent.pattern.replace(rest, " ")
+        rest = WORD.findAll(rest).map { it.value }.filter { it !in CITY_WORDS }.joinToString(" ")
+        val named = retrieve(rest, city, 2)
+        if (named.venues.isNotEmpty() && named.venues[0].score < -10) {
+            // The question clearly names a venue: answer about that venue.
+            return retrieve(question, city, k)
+        }
+        val ofKind = data.venues
+            .filter { v -> v.status != OUTSIDE_CITY && intents.any { it.matches(v) } }
+            .filter { city == null || it.city.equals(city, ignoreCase = true) }
+            .sortedBy { it.id }
+            .map { Hit(it, 0.0) }
+        if (city != null && ofKind.isEmpty() && named.venues.none { it.score < -5 }) {
+            // Nothing of that kind here: a few city cards, so the model says there is no verified venue of that kind.
+            return Result(generalPicks(city, 3), named.dropped)
+        }
+        val seen = HashSet<String>()
+        val venues = ArrayList<Hit>()
+        for (hit in named.venues.filter { it.score < -5 } + ofKind.take(kList) + named.venues) {
+            if (venues.size < kMax && seen.add(hit.venue.id)) venues += hit
+        }
+        return Result(venues, named.dropped)
+    }
+
+    /** One venue per kind, verified first: for "what can we do in X" questions. */
+    fun generalPicks(city: String, n: Int): List<Hit> {
+        val out = ArrayList<Hit>()
+        val kinds = HashSet<String>()
+        val rows = data.venues
+            .filter { it.city.equals(city, ignoreCase = true) && it.status != OUTSIDE_CITY }
+            .sortedWith(compareBy<TravelVenue> { if (it.status == "verified") 0 else 1 }.thenBy { it.id })
+        for (v in rows) {
+            if (v.category !in kinds && v.category !in GENERAL_SKIP) {
+                kinds += v.category
+                out += Hit(v, 0.0)
+            }
+            if (out.size == n) break
+        }
+        return out
+    }
+
+    private class Intent(regex: String, val matches: (TravelVenue) -> Boolean) {
+        val pattern = Regex("(?U)$regex")
+    }
+
+    companion object {
+        const val NO_MATCH = "(no matching venues found)"
+        private const val OUTSIDE_CITY = "outside_city"
+
+        /** bm25 column weights: name, aliases, category, area, description, extras. */
+        private val VENUE_WEIGHTS = doubleArrayOf(10.0, 8.0, 3.0, 2.0, 1.0, 2.0)
+        private val DROPPED_WEIGHTS = doubleArrayOf(1.0)
+
+        private val WORD = Regex("(?U)\\w+")
+        private val GENERAL_SKIP = setOf("theatre", "other", "temple_cultural")
+        private val CITY_WORDS = setOf("colombo", "kaunas", "paphos", "pafos", "sarajevo", "pristina", "prishtina")
+
+        private val STOP = (
+            "a an the is are was were be to of in on at for and or with what whats which who where when how " +
+                "much many does do did can could i we my our me you your it its this that there any some about " +
+                "tell please kids kid children child family families place places good best near city visit open time go take"
+            ).split(' ').toSet()
+        private val AR_STOP = "في من على عن الى إلى هل ما ماذا كم متى أين اين هو هي مع او أو و ال ده دي فيه فين ايه إيه امتى بكام عايز عاوز"
+            .split(' ').toSet()
+
+        private fun inCategories(vararg c: String): (TravelVenue) -> Boolean = { it.category in c }
+
+        private val INTENTS = listOf(
+            Intent("\\b(animals?|zoos?|aquariums?|wildlife|birds?|fish|sharks?|bears?|reptiles?)\\b", inCategories("zoo", "aquarium")),
+            Intent("\\b(museums?|planetarium|history|science|exhibitions?)\\b", inCategories("museum", "planetarium")),
+            Intent("\\b(indoors?|inside|rain|rainy|raining|bad weather|cold day)\\b") { it.indoor },
+            Intent("\\b(parks?|playgrounds?|green|picnic|beach(es)?|outdoors?)\\b", inCategories("park_playground", "beach_open_space")),
+            Intent("\\b(free|no cost|cheap|budget|without paying)\\b") { it.free },
+            Intent("\\b(water ?parks?|aqua ?parks?|slides?|swim(ming)?|pools?)\\b") { v ->
+                v.category == "water_park" || listOf("pool", "swim", "water slide").any { v.description.contains(it, ignoreCase = true) }
+            },
+            Intent(
+                "\\b(rides?|games?|theme ?parks?|amusement|play ?(area|centre|center|ground)?|trampolines?|arcades?|karting|bowling)\\b",
+                inCategories("theme_park", "entertainment_centre", "indoor_play"),
+            ),
+        )
+
+        private val GENERAL = Regex(
+            "(?U)\\b(tour|trip|things to do|what to do|(what|where) (should|can|could) (we|i) (do|go|visit|take)|" +
+                "where (to|can we|should we|could we) go|where\\s*\\?|recommend\\w*|ideas?|activit\\w*|day out|sightseeing|attractions?|places?)\\b",
+        )
+
+        /** Same terms as Python `fts_query`: words minus stop words, each FTS-tokenized (a word with '_' becomes a phrase). */
+        fun queryTerms(question: String): List<List<String>> =
+            WORD.findAll(question.lowercase()).map { it.value }
+                .filter { it !in STOP && it !in AR_STOP && it.codePointCount(0, it.length) > 1 }
+                .distinct()
+                .map { tokenize(it) }
+                .filter { it.isNotEmpty() }
+                .toList()
+
+        /** SQLite FTS5 `unicode61 remove_diacritics 2`: lowercase, strip accents, split on anything not a letter/number. */
+        fun tokenize(text: String): List<String> {
+            val folded = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
+            val out = ArrayList<String>()
+            val cur = StringBuilder()
+            var i = 0
+            while (i < folded.length) {
+                val cp = folded.codePointAt(i)
+                i += Character.charCount(cp)
+                when (Character.getType(cp)) {
+                    Character.NON_SPACING_MARK.toInt() -> Unit
+                    Character.UPPERCASE_LETTER.toInt(), Character.LOWERCASE_LETTER.toInt(), Character.TITLECASE_LETTER.toInt(),
+                    Character.MODIFIER_LETTER.toInt(), Character.OTHER_LETTER.toInt(), Character.DECIMAL_DIGIT_NUMBER.toInt(),
+                    Character.LETTER_NUMBER.toInt(), Character.OTHER_NUMBER.toInt(), Character.PRIVATE_USE.toInt(),
+                    -> cur.appendCodePoint(cp)
+                    else -> if (cur.isNotEmpty()) { out += cur.toString(); cur.setLength(0) }
+                }
+            }
+            if (cur.isNotEmpty()) out += cur.toString()
+            return out
+        }
+    }
+}
+
+/**
+ * SQLite FTS5's `bm25()` (k1 = 1.2, b = 0.75) for an OR of prefix phrases
+ * (`"word"*`), over documents given as per-column token lists. Scores are
+ * negative, lower is better — the same numbers SQLite returns, which matters
+ * because [TravelRetriever] compares them against fixed thresholds.
+ */
+object Bm25 {
+    private const val K1 = 1.2
+    private const val B = 0.75
+
+    fun search(docs: List<List<List<String>>>, weights: DoubleArray, terms: List<List<String>>): Map<Int, Double> {
+        val n = docs.size
+        if (n == 0 || terms.isEmpty()) return emptyMap()
+        val avgdl = docs.sumOf { d -> d.sumOf { it.size } }.toDouble() / n
+        // hits[doc][term][column]
+        val hits = docs.map { d -> terms.map { p -> IntArray(d.size) { c -> phraseHits(d[c], p) } } }
+        val idf = terms.indices.map { t ->
+            val nHit = hits.count { doc -> doc[t].any { it > 0 } }
+            val v = ln((n - nHit + 0.5) / (nHit + 0.5))
+            if (v > 0) v else 1e-6
+        }
+        val out = HashMap<Int, Double>()
+        for (d in 0 until n) {
+            if (hits[d].none { cols -> cols.any { it > 0 } }) continue
+            val dl = docs[d].sumOf { it.size }
+            var score = 0.0
+            for (t in terms.indices) {
+                var f = 0.0
+                for (c in hits[d][t].indices) f += weights.getOrElse(c) { 1.0 } * hits[d][t][c]
+                score += idf[t] * (f * (K1 + 1)) / (f + K1 * (1 - B + B * dl / avgdl))
+            }
+            out[d] = -score
+        }
+        return out
+    }
+
+    /** Occurrences of [phrase] in [column]; its last token matches as a prefix, like FTS5 `"a b"*`. */
+    private fun phraseHits(column: List<String>, phrase: List<String>): Int {
+        val k = phrase.size
+        var count = 0
+        for (i in 0..column.size - k) {
+            var ok = true
+            for (j in 0 until k - 1) if (column[i + j] != phrase[j]) { ok = false; break }
+            if (ok && column[i + k - 1].startsWith(phrase[k - 1])) count++
+        }
+        return count
+    }
+}
+
+/** Turning the model's raw output into what the screen shows. */
+object TravelAnswerText {
+    private val THINK_BLOCK = Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL)
+    private val TURN_MARKERS = listOf("<|im_end|>", "<|endoftext|>", "<|im_start|>")
+    private val CITATION = Regex("\\[([a-z]+/[a-z0-9-]+)]")
+
+    /** Strips an empty Qwen think block, leaked turn markers and an attribution footer. */
+    fun clean(raw: String): String {
+        var text = raw.substringBefore("\n\n---\n")
+        text = THINK_BLOCK.replace(text, "")
+        if (text.trimStart().startsWith("<think>")) text = text.substringAfter("</think>", "")
+        for (marker in TURN_MARKERS) text = text.substringBefore(marker)
+        return text.trim()
+    }
+
+    /** Venue ids the answer cites, in order of first mention. */
+    fun citedIds(answer: String): List<String> = CITATION.findAll(answer).map { it.groupValues[1] }.distinct().toList()
+
+    /** The answer without its "[city/slug]" citations, for reading. */
+    fun withoutCitations(answer: String): String =
+        CITATION.replace(answer, "").replace(Regex(" +([.,;:!?])"), "$1").replace(Regex(" {2,}"), " ").trim()
+}

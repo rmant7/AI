@@ -3125,6 +3125,79 @@ class AppContainer private constructor(private val context: Context) {
     }
 
     /**
+     * The travel guide's model ([TravelGuideActivity]): a fine-tuned GGUF on
+     * Hugging Face, handled as an ordinary custom chat model — same seed, so
+     * the same file, as pasting that repo on Models → Chat by hand.
+     */
+    fun travelGuideSeed(repoId: String): LocalModelSeed = LocalModels.custom(repoId)
+
+    /** Lists the repo under custom chat models (so Models shows and can delete it) and starts the download. */
+    fun startTravelGuideDownload(repoId: String) {
+        if (repoId !in settings.customChatRepoIds) addCustomModel(repoId, ModelPurpose.CHAT)
+        downloads.start(travelGuideSeed(repoId))
+    }
+
+    /** [orchestrator] answers one travel question; [contextTokens] is the window the model is loaded with. */
+    class TravelGuideSource(val label: String, val orchestrator: Orchestrator, val contextTokens: Int)
+
+    private var travelGuideOrchestrator: Orchestrator? = null
+    private var travelGuideSignature: String? = null
+
+    /**
+     * Null until the travel model is downloaded. Built like
+     * [buildTranslationOrchestrator] — one local candidate, no chat
+     * persona — except that the system prompt is the one the model was
+     * fine-tuned with ([systemPrompt], from travel_guide.json), and
+     * sampling is greedy with no repeat penalty, as in its evaluation.
+     * Call off the main thread: building may first free memory.
+     */
+    fun travelGuideSource(repoId: String, systemPrompt: String): TravelGuideSource? {
+        val seed = travelGuideSeed(repoId)
+        if (!modelStore.isInstalled(seed)) return null
+        if (repoId !in settings.customChatRepoIds) addCustomModel(repoId, ModelPurpose.CHAT)
+        val entry = localRegistry(ModelPurpose.CHAT).find(seed.id)
+            ?.takeIf { it.state == InstallState.INSTALLED }
+            ?: return null
+        val candidate = FallbackCandidate(
+            label = "${context.getString(CloudProviders.LOCAL.titleRes)}: ${seed.title}",
+            runtime = sharedLlamaRuntime(),
+            model = entry.model,
+            binding = entry.model.bindings.first(),
+        )
+        val contextTokens = effectiveContextTokens()
+        val signature = listOf(seed.id, contextTokens, systemPrompt).joinToString("|")
+        val cached = travelGuideOrchestrator?.takeIf { travelGuideSignature == signature }
+        val orchestrator = cached ?: run {
+            kotlinx.coroutines.runBlocking { releaseMemoryUnderPressure("travel guide model load", includeLocalModels = false) }
+            val candidates = listOf(candidate)
+            val runtime: ModelRuntime = FallbackTextRuntime(candidates)
+            val executors = NodeExecutors(
+                selector = ModelSelector(registry(runtime, candidates), selectionDevice()),
+                runtimeManager = RuntimeManager(
+                    budgetBytes = { device.usableRamBytes },
+                    runtimes = mapOf(runtime.kind to runtime, whisperCppRuntime.kind to whisperCppRuntime),
+                ),
+                contextEngine = ContextEngine(),
+                memory = memory,
+                memoryExperiment = memoryExperimentRunner,
+                memoryExperimentMode = ExperimentMode.COMMERCIAL_MEMORY,
+                systemPrompt = systemPrompt,
+                contextWindowTokens = contextTokens,
+                defaultTemperature = 0.0,
+                defaultTopP = 1.0,
+                defaultTopK = 40,
+                defaultRepeatPenalty = 1.0,
+                defaultMaxTokens = TRAVEL_GUIDE_MAX_OUTPUT_TOKENS,
+            )
+            Orchestrator(CapabilityRouter(), PipelineEngine(executors.build())).also {
+                travelGuideOrchestrator = it
+                travelGuideSignature = signature
+            }
+        }
+        return TravelGuideSource(candidate.label, orchestrator, contextTokens)
+    }
+
+    /**
      * Whether the local model that would actually be used right now can see
      * an attached image — never a static flag the way [CloudProvider.visionCapable]
      * is for a cloud provider: local vision depends on which specific model
@@ -3759,6 +3832,10 @@ class AppContainer private constructor(private val context: Context) {
         // IS in play — see effectiveContextTokens(). Room for real context,
         // just not the raw, cloud-sized settings.contextTokens value verbatim.
         private const val LOCAL_CONTEXT_TOKENS_CEILING = 4096
+
+        // Travel answers are a few sentences or a short list; the fine-tune's
+        // longest training answer is well under this.
+        private const val TRAVEL_GUIDE_MAX_OUTPUT_TOKENS = 384
 
         // A local model's own output length, capped independently of
         // settings.maxResponseTokens — see its call site in buildOrchestrator().

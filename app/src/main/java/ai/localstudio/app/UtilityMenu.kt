@@ -29,7 +29,7 @@ import androidx.appcompat.app.AppCompatActivity
  * reason — it is chat's own, and [ChatActivity] already adds its own
  * History item (which needs a result back, see [inflate]).
  *
- * [MORE_ENTRIES] (Discovered candidates, Phrasebook, Benchmark) fold into one "More" submenu
+ * [MORE_ENTRIES] (Discovered candidates, Phrasebook, Travel guide, Benchmark) fold into one "More" submenu
  * instead of two more flat rows — both are occasional, task-specific
  * screens (a fixed phrase list; a one-off perf measurement), unlike the
  * six above them a user actually switches between while working. Still
@@ -64,6 +64,7 @@ object UtilityMenu {
     private val MORE_ENTRIES = listOf(
         Entry(9010, R.string.candidates_menu, CandidatesActivity::class.java),
         Entry(9009, R.string.menu_phrasebook, PhrasebookActivity::class.java),
+        Entry(9011, R.string.menu_travel_guide, TravelGuideActivity::class.java),
         Entry(9007, R.string.menu_benchmark, BenchmarkActivity::class.java),
     )
 
