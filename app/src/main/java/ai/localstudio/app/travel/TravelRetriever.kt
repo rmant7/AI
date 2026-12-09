@@ -119,6 +119,22 @@ class TravelRetriever(private val data: TravelGuideData) {
         }
     }
 
+    /**
+     * What the question asks for when it is a kind of place the data has
+     * none of (restaurants, hotels, transport...) and it names no venue:
+     * "Best cheap places to eat in Sarajevo?" went through the "cheap" list
+     * and came back with a bobsleigh track and a park. Such a question is
+     * answered with a fixed note instead, without the model. Null otherwise.
+     */
+    fun offTopic(question: String, city: String?): String? {
+        val lower = question.lowercase()
+        val topic = OFF_TOPICS.firstOrNull { it.second.containsMatchIn(lower) }?.first ?: return null
+        // A venue named next to the off-topic word ("cafe at CurioCity") is the model's to answer.
+        val rest = WORD.findAll(lower).map { it.value }.filter { it !in CITY_WORDS }.joinToString(" ")
+        val named = retrieve(rest, city, 1).venues.firstOrNull()
+        return topic.takeIf { named == null || named.score > NAMED_VENUE_SCORE }
+    }
+
     /** One venue per kind, verified first: for "what can we do in X" questions. */
     fun generalPicks(city: String, n: Int): List<Hit> {
         val out = ArrayList<Hit>()
@@ -171,7 +187,18 @@ class TravelRetriever(private val data: TravelGuideData) {
 
         private val WORD = unicodeRegex("\\w+")
         private val GENERAL_SKIP = setOf("theatre", "other", "temple_cultural")
+        /** bm25 below this: the question names a venue ("cafe at CurioCity" -7.8, "zoo by bus" -5.8; "cheap places to eat" -4.7). */
+        private const val NAMED_VENUE_SCORE = -5.5
+
         private val CITY_WORDS = setOf("colombo", "kaunas", "paphos", "pafos", "sarajevo", "pristina", "prishtina")
+
+        /** Kinds of place the data has none of: what the fixed note names, and the words that ask for it. */
+        private val OFF_TOPICS = listOf(
+            "restaurants or places to eat" to unicodeRegex("\\b(eat|eating|food|restaurants?|cafes?|caf\u00e9s?|dinner|lunch|breakfast|brunch|pizza|burgers?|ice cream|snacks?|street food|dining)\\b"),
+            "hotels or places to stay" to unicodeRegex("\\b(hotels?|hostels?|apartments?|airbnb|accommodation|where to stay|place to stay|places to stay)\\b"),
+            "transport" to unicodeRegex("\\b(taxis?|bus|buses|airport|car rental|rent a car|uber|bolt)\\b"),
+            "shops or nightlife" to unicodeRegex("\\b(nightlife|pubs?|souvenirs?|pharmacy|pharmacies|supermarkets?)\\b"),
+        )
 
         private val STOP = (
             "a an the is are was were be to of in on at for and or with what whats which who where when how " +

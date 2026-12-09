@@ -3149,6 +3149,26 @@ class AppContainer private constructor(private val context: Context) {
         return lastCandidates.isNotEmpty() && lastCandidates.all { it.model.id.startsWith(id) }
     }
 
+    /**
+     * Loads the travel guide model into RAM ahead of the first question,
+     * through the same shared manager and context size every travel answer
+     * uses (see [sharedLlamaRuntime]), so it is reused, not loaded twice.
+     * Returns how long the load took, 0 when it was already resident, null
+     * when the model is not installed or the load failed (the question then
+     * loads it the usual way and reports the failure there).
+     */
+    suspend fun warmTravelGuide(repoId: String, systemPrompt: String): Long? {
+        val source = travelGuideSource(repoId, systemPrompt) ?: return null
+        val entry = localRegistry(ModelPurpose.CHAT).find(travelGuideSeed(repoId).id) ?: return null
+        val contextTokens = source.contextTokens
+        if (sharedRuntimeManager.isResident(entry.model.id, contextTokens)) return 0L
+        val start = System.currentTimeMillis()
+        return runCatching {
+            sharedRuntimeManager.withModel(entry.model, entry.model.bindings.first(), localEngine.llamaRuntime(contextTokens), contextTokens) { }
+            System.currentTimeMillis() - start
+        }.onFailure { appLog.record("TRAVEL", "warm-up failed: ${it.javaClass.simpleName}: ${it.message}") }.getOrNull()
+    }
+
     /** [orchestrator] answers one travel question; [contextTokens] is the window the model is loaded with. */
     class TravelGuideSource(val label: String, val orchestrator: Orchestrator, val contextTokens: Int)
 

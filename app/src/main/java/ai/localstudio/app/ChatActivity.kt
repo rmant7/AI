@@ -188,6 +188,19 @@ class ChatActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateStatus()
+        warmTravelModel()
+    }
+
+    /** With TravelModel as the chat's model, loads it while the user types (seconds off the first answer). */
+    private fun warmTravelModel() {
+        if (isGenerating) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val data = runCatching { ai.localstudio.app.travel.TravelGuideAnswerer.loadData(this@ChatActivity) }.getOrNull() ?: return@launch
+            if (!container.chatUsesTravelModel(data.modelRepo)) return@launch
+            container.warmTravelGuide(data.modelRepo, data.systemPrompt)?.takeIf { it > 0 }?.let {
+                container.appLog.record("TRAVEL_CHAT", "model loaded ahead of the question in $it ms")
+            }
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -1218,6 +1231,17 @@ class ChatActivity : AppCompatActivity() {
             return true
         }
         val question = if (direct != null) answerer.cities.normalize(text, direct) else text
+        answerer.retriever.offTopic(question, match.city)?.let { topic ->
+            container.appLog.record("TRAVEL_CHAT", "${match.city}: off-topic question ($topic), fixed note")
+            adapter.add(
+                Message.assistant(body = getString(R.string.travel_off_topic, match.city, topic), details = null).copy(timestamp = startedAt),
+            )
+            binding.messages.scrollToPosition(adapter.itemCount - 1)
+            persist()
+            isGenerating = false
+            setBusy(false)
+            return true
+        }
         val retrieved = answerer.retriever.forPrompt(question, match.city)
         container.appLog.record("TRAVEL_CHAT", "${match.city}: ${question.length} chars, cards ${retrieved.venues.map { it.venue.id }}")
 
@@ -1265,7 +1289,8 @@ class ChatActivity : AppCompatActivity() {
                             Message.assistant(
                                 body = body,
                                 details = getString(R.string.travel_chat_details, match.city, retrieved.venues.size) +
-                                    " · " + getString(R.string.chat_detail_duration_ms, ms),
+                                    " · " + getString(R.string.chat_detail_duration_ms, ms) +
+                                    (reply?.timing?.let { " · $it" } ?: ""),
                             ).copy(timestamp = startedAt),
                         )
                     }

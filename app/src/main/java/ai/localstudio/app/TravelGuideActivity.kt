@@ -115,6 +115,22 @@ class TravelGuideActivity : AppCompatActivity() {
         super.onResume()
         // The file can be deleted on the Models screen while this one is stopped.
         renderModelStatus()
+        warmUp()
+    }
+
+    /**
+     * Loads the model while the user reads the screen and types: on a phone
+     * the load is seconds of the first answer's wait otherwise.
+     */
+    private fun warmUp() {
+        val data = data ?: return
+        if (askJob?.isActive == true) return
+        if (container.downloads.stateOf(container.travelGuideSeed(data.modelRepo)) != DownloadState.Installed) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            container.warmTravelGuide(data.modelRepo, data.systemPrompt)?.takeIf { it > 0 }?.let {
+                container.appLog.record("TRAVEL", "model loaded ahead of the question in $it ms")
+            }
+        }
     }
 
     override fun onSupportNavigateUp(): Boolean {
@@ -169,6 +185,12 @@ class TravelGuideActivity : AppCompatActivity() {
         }
         hideKeyboard()
 
+        binding.travelPlaces.removeAllViews()
+        retriever.offTopic(question, city)?.let { topic ->
+            container.appLog.record("TRAVEL", "$city: off-topic question ($topic), fixed note")
+            binding.travelAnswer.text = getString(R.string.travel_off_topic, city, topic)
+            return
+        }
         val retrieved = retriever.forPrompt(question, city)
         binding.travelAnswer.text = "…"
         binding.travelPlaces.removeAllViews()
@@ -188,7 +210,10 @@ class TravelGuideActivity : AppCompatActivity() {
                     } ?: throw IllegalStateException(getString(R.string.travel_model_missing))
                 }
                 showAnswer(TravelAnswerText.clean(reply.raw), reply.contextText, data)
-                container.appLog.record("TRAVEL", "done in ${System.currentTimeMillis() - startedAt} ms, ${reply.raw.length} chars back, context ${reply.contextText.length} chars")
+                val ms = System.currentTimeMillis() - startedAt
+                container.appLog.record("TRAVEL", "done in $ms ms, ${reply.raw.length} chars back, context ${reply.contextText.length} chars; ${reply.timing}")
+                // Where the seconds went, on screen: the numbers that decide what to speed up next.
+                binding.travelModelStatus.text = getString(R.string.travel_answer_timing, ms / 1000.0, reply.timing ?: "")
             } catch (e: OperationTimeoutException) {
                 binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, e.limitMs / 1000)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {

@@ -16,12 +16,15 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
     val retriever = TravelRetriever(data)
     val cities = TravelCityMatcher(data.cities)
 
-    class Reply(val raw: String, val contextText: String)
+    /** [timing]: where the time went ("model load 9.8 s · read 412 tokens 14.2 s · wrote 31 tokens 3.9 s"), from the runtime's own log lines. */
+    class Reply(val raw: String, val contextText: String, val timing: String?)
 
     /** Null when the model is not installed. [onPartial] gets the cleaned text so far, citations removed. */
     suspend fun answer(retrieved: TravelRetriever.Result, question: String, onPartial: ((String) -> Unit)? = null): Reply? {
         val source = container.travelGuideSource(data.modelRepo, data.systemPrompt) ?: return null
         val contextText = fitContext(retrieved, question, source.contextTokens)
+        val marker = "asking #" + System.nanoTime()
+        container.appLog.record("TRAVEL", marker)
         val reply = container.heavyOperations.track {
             withOperationTimeout(GENERATION_TIMEOUT_MS, GENERATION_DEADLINE_MS) {
                 source.orchestrator.handle(
@@ -34,7 +37,7 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
                 )
             }
         }
-        return Reply(reply.text, contextText)
+        return Reply(reply.text, contextText, TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
     }
 
     /**
