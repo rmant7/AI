@@ -1011,11 +1011,16 @@ Java_ai_localstudio_app_llama_LlamaBridge_nativeGenerate(
     session->stateReset = false;
     // > 0: once the prefill has decoded this many tokens, copy the state (see Session::prefixState).
     size_t snapshotAt = 0;
+    size_t shared = 0;
     if (!llama_memory_seq_rm(llama_get_memory(session->ctx), 0, (llama_pos) commonPrefixLen, -1)) {
         llama_memory_seq_rm(llama_get_memory(session->ctx), 0, -1, -1);
         session->stateReset = true;
-        const size_t shared = commonPrefixLen;
+        shared = commonPrefixLen;
         commonPrefixLen = 0;
+    }
+    // Starting from nothing on a model that cannot trim (also the first prompt after a load).
+    if (commonPrefixLen == 0 &&
+        (session->stateReset || llama_model_is_recurrent(session->model) || llama_model_is_hybrid(session->model))) {
         // A saved prefix this prompt starts with: restore it, decode only the rest.
         const size_t saved = session->prefixTokens.size();
         const bool usable = saved > 0 && saved < (size_t) count &&
