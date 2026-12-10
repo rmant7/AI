@@ -9,7 +9,7 @@ package ai.localstudio.app.travel
 object TravelTiming {
     private val LOADED = Regex("LOCAL_LOAD: .*?: ready in (\\d+)ms")
     private val THREADS = Regex("threads=(\\d+)")
-    private val STATS = Regex("prompt (\\d+) tok .*?prefill (\\d+) tok in (\\d+)ms.*?generated (\\d+) tok in (\\d+)ms")
+    private val STATS = Regex("prompt (\\d+) tok \\((\\d+) reused.*?prefill (\\d+) tok in (\\d+)ms.*?generated (\\d+) tok in (\\d+)ms")
 
     /** Null when [log] (the part written during the answer) has no turn stats. */
     fun summary(log: String): String? {
@@ -17,8 +17,8 @@ object TravelTiming {
         fun s(ms: String) = String.format(java.util.Locale.ROOT, "%.1f s", ms.toLong() / 1000.0)
         val parts = ArrayList<String>()
         LOADED.findAll(log).lastOrNull()?.let { parts += "model load " + s(it.groupValues[1]) }
-        parts += "read ${stats[2]} tokens " + s(stats[3])
-        parts += "wrote ${stats[4]} tokens " + s(stats[5])
+        parts += "read ${stats[3]} tokens " + s(stats[4]) + (if (stats[2] != "0") " (${stats[2]} more from the saved start)" else "")
+        parts += "wrote ${stats[5]} tokens " + s(stats[6])
         THREADS.findAll(log).lastOrNull()?.let { parts += "${it.groupValues[1]} threads" }
         return parts.joinToString(" · ")
     }

@@ -35,6 +35,8 @@ constexpr int32_t PENALTY_LAST_N = 64;
 
 /** Matches contextParams.n_batch in nativeLoad — how much prompt gets decoded per llama_decode call. */
 constexpr int32_t BATCH_SIZE = 512;
+/** A shared prefix shorter than this is not worth a state copy (see Session::prefixState). */
+constexpr size_t MIN_PREFIX_SNAPSHOT_TOKENS = 32;
 
 /**
  * Best-effort: ask the scheduler to favour this thread.
@@ -124,6 +126,15 @@ struct Session {
     int32_t reusedTokens = 0;
     // Set when the last turn's prefix trim was refused (see nativeGenerate) and the whole state was cleared instead.
     bool stateReset = false;
+    // For models whose memory cannot trim a prefix (Qwen3.5's linear
+    // attention, Mamba, LFM2): a copy of sequence 0's state taken right after
+    // the first prefixTokens.size() tokens of a prompt -- the part two
+    // consecutive prompts shared, typically the system prompt and the start
+    // of the user turn. A later prompt that starts with exactly those tokens
+    // restores this copy (milliseconds) instead of decoding them again (on a
+    // Snapdragon 685, ~2.5 s for TravelModel's 71-token prefix at 29 tok/s).
+    std::vector<uint8_t> prefixState;
+    std::vector<llama_token> prefixTokens;
     int32_t decodedTokens = 0;
     int64_t prefillMs = 0;
     int64_t decodeMs = 0;
@@ -568,7 +579,9 @@ Java_ai_localstudio_app_llama_LlamaBridge_nativeLastTurnStats(JNIEnv *env, jobje
         "prompt %d tok (%d reused from the last turn%s), prefill %d tok in %lldms (%.1f tok/s); "
         "generated %d tok in %lldms (%.1f tok/s)",
         session->promptTokens, session->reusedTokens,
-        session->stateReset ? "; state cleared: this model's memory cannot trim a prefix" : "",
+        !session->stateReset ? ""
+            : session->reusedTokens > 0 ? "; restored from the saved prefix state: this model's memory cannot trim a prefix"
+            : "; state cleared: this model's memory cannot trim a prefix",
         prefilled, (long long) session->prefillMs,
         session->prefillMs > 0 ? prefilled * 1000.0 / (double) session->prefillMs : 0.0,
         session->decodedTokens, (long long) session->decodeMs,
@@ -996,10 +1009,36 @@ Java_ai_localstudio_app_llama_LlamaBridge_nativeGenerate(
     // to "What is 7 + 5?" right after being asked about France. Clearing
     // everything and decoding the whole prompt is always correct.
     session->stateReset = false;
+    // > 0: once the prefill has decoded this many tokens, copy the state (see Session::prefixState).
+    size_t snapshotAt = 0;
     if (!llama_memory_seq_rm(llama_get_memory(session->ctx), 0, (llama_pos) commonPrefixLen, -1)) {
         llama_memory_seq_rm(llama_get_memory(session->ctx), 0, -1, -1);
-        commonPrefixLen = 0;
         session->stateReset = true;
+        const size_t shared = commonPrefixLen;
+        commonPrefixLen = 0;
+        // A saved prefix this prompt starts with: restore it, decode only the rest.
+        const size_t saved = session->prefixTokens.size();
+        const bool usable = saved > 0 && saved < (size_t) count &&
+            std::equal(session->prefixTokens.begin(), session->prefixTokens.end(), tokens.begin());
+        if (usable && llama_state_seq_set_data(session->ctx, session->prefixState.data(), session->prefixState.size(), 0) > 0) {
+            commonPrefixLen = saved;
+        } else {
+            // A failed restore can leave part of the copy behind: start from nothing again.
+            if (usable) llama_memory_seq_rm(llama_get_memory(session->ctx), 0, -1, -1);
+            // What this prompt shares with the last one is what the next one will likely share too.
+            if (shared >= MIN_PREFIX_SNAPSHOT_TOKENS && shared < (size_t) count) {
+                snapshotAt = shared;
+            } else {
+                // Nothing shared yet (the first prompt after a load): the end of the
+                // first turn -- normally the system prompt -- is the likely shared part.
+                for (int32_t i = 1; i + 1 < count; i++) {
+                    if (llama_vocab_is_control(session->vocab, tokens[i])) {
+                        if ((size_t) (i + 1) >= MIN_PREFIX_SNAPSHOT_TOKENS) snapshotAt = (size_t) (i + 1);
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     // Processed in BATCH_SIZE-token pieces, checking cancellation between
@@ -1021,7 +1060,7 @@ Java_ai_localstudio_app_llama_LlamaBridge_nativeGenerate(
     const int64_t prefillStart = nowMs();
     session->promptTokens = count;
     session->reusedTokens = (int32_t) commonPrefixLen;
-    for (int32_t offset = (int32_t) commonPrefixLen; offset < count; offset += BATCH_SIZE) {
+    for (int32_t offset = (int32_t) commonPrefixLen; offset < count;) {
         if (session->cancelled.load()) {
             // Only the prefix through `offset` actually made it into the KV
             // cache — trusting the full intended prompt here would make the
@@ -1031,13 +1070,29 @@ Java_ai_localstudio_app_llama_LlamaBridge_nativeGenerate(
             session->prefillMs = nowMs() - prefillStart;
             return 0;
         }
-        const int32_t batchCount = std::min(BATCH_SIZE, count - offset);
+        int32_t batchCount = std::min(BATCH_SIZE, count - offset);
+        // Stop the batch exactly at the snapshot point, so the copy holds that prefix and nothing more.
+        if (snapshotAt > (size_t) offset && snapshotAt < (size_t) (offset + batchCount)) {
+            batchCount = (int32_t) snapshotAt - offset;
+        }
         if (llama_decode(session->ctx, llama_batch_get_one(tokens.data() + offset, batchCount)) != 0) {
             // Cache state after a failed decode is unknown; force a full
             // redecode on the next call rather than risk trusting it.
             session->cachedTokens.clear();
             session->prefillMs = nowMs() - prefillStart;
             return -5;
+        }
+        offset += batchCount;
+        if (snapshotAt > 0 && (size_t) offset == snapshotAt) {
+            const size_t size = llama_state_seq_get_size(session->ctx, 0);
+            session->prefixState.resize(size);
+            if (size > 0 && llama_state_seq_get_data(session->ctx, session->prefixState.data(), size, 0) == size) {
+                session->prefixTokens.assign(tokens.begin(), tokens.begin() + offset);
+                LOGI("saved the state after a %d-token prefix (%zu bytes)", offset, size);
+            } else {
+                session->prefixState.clear();
+                session->prefixTokens.clear();
+            }
         }
     }
     session->prefillMs = nowMs() - prefillStart;

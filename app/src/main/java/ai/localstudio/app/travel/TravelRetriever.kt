@@ -25,10 +25,18 @@ class TravelRetriever(private val data: TravelGuideData) {
         val dropped: List<DroppedSeed>,
         val compact: Boolean = false,
         val keepPrices: Boolean = false,
+        /** Non-empty: the cards keep only these lines after the header (the field a question about one venue asks for). */
+        val fieldLines: List<String> = emptyList(),
     ) {
         /** The text that goes after "Context:" in the prompt. */
         fun formatContext(): String {
-            val parts = venues.map { if (compact) compactCard(it.venue.card, keepPrices) else it.venue.card } +
+            val parts = venues.map {
+                when {
+                    compact -> compactCard(it.venue.card, keepPrices)
+                    fieldLines.isNotEmpty() -> keepLines(it.venue.card, fieldLines)
+                    else -> it.venue.card
+                }
+            } +
                 dropped.map { "[checked-and-dropped] ${it.seed} | status: ${it.status} | ${it.reason}" }
             return if (parts.isEmpty()) NO_MATCH else parts.joinToString("\n\n")
         }
@@ -114,9 +122,17 @@ class TravelRetriever(private val data: TravelGuideData) {
         val res = retrieveSmart(question, city)
         return when {
             res.venues.size > 3 -> res.copy(compact = true, keepPrices = PRICE_WORDS.containsMatchIn(question.lowercase()))
-            res.venues.size > 1 && res.venues[0].score < -10 -> res.copy(venues = res.venues.take(1))
+            res.venues.size > 1 && res.venues[0].score < -10 -> withField(res.copy(venues = res.venues.take(1)), question)
+            res.venues.size == 1 -> withField(res, question)
             else -> res
         }
+    }
+
+    /** One venue and a question about one of its fields (price, hours, address...): only that field's lines, plus About. */
+    private fun withField(res: Result, question: String): Result {
+        val lower = question.lowercase()
+        val asked = FIELDS.filter { it.first.containsMatchIn(lower) }.flatMap { it.second }
+        return if (asked.isEmpty()) res else res.copy(fieldLines = asked + FIELD_ALWAYS)
     }
 
     /**
@@ -161,11 +177,31 @@ class TravelRetriever(private val data: TravelGuideData) {
         private val PRICE_WORDS = Regex("free|cheap|price|cost|ticket|budget")
 
         /** A card cut to what a list answer needs: the header line (id, name, kind) and a few short lines. */
-        fun compactCard(card: String, keepPrices: Boolean): String {
+        fun compactCard(card: String, keepPrices: Boolean): String =
+            keepLines(card, if (keepPrices) COMPACT_KEEP + "Prices:" else COMPACT_KEEP)
+
+        /** The header line and the lines starting with one of [prefixes]. */
+        fun keepLines(card: String, prefixes: List<String>): String {
             val lines = card.split('\n')
-            val keep = if (keepPrices) COMPACT_KEEP + "Prices:" else COMPACT_KEEP
-            return (listOf(lines.first()) + lines.drop(1).filter { line -> keep.any { line.startsWith(it) } }).joinToString("\n")
+            return (listOf(lines.first()) + lines.drop(1).filter { line -> prefixes.any { line.startsWith(it) } }).joinToString("\n")
         }
+
+        /**
+         * Which card lines answer which question words. Measured on the 192 casual test questions: sending
+         * only the asked field (plus About, so a nickname like "go-karts" still matches the venue) kept 91%
+         * content-correct with ~10% fewer prompt tokens on average and about half for a named venue; without
+         * About, "where is coral bay go-karts" was refused.
+         */
+        private val FIELDS: List<Pair<Regex, List<String>>> = listOf(
+            "\\b(price|prices|cost|costs|ticket|tickets|fee|fees|how much|pay|paid|entry|admission|free|cheap|expensive)\\b" to listOf("Prices:", "Free entry:"),
+            "\\b(open|opens|opening|hours|close|closes|closing|closed|when|time|times|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend)\\b" to listOf("Opening hours:", "Closed:"),
+            "\\b(address|where|located|location|find|get there|directions|map|area)\\b" to listOf("Address:", "Area:", "Map:"),
+            "\\b(phone|call|contact|number|telephone)\\b" to listOf("Phone:"),
+            "\\b(website|site|web|online|book|booking|url)\\b" to listOf("Website:"),
+            "\\b(age|ages|old|toddler|toddlers|baby|babies|teen|teens|teenager|infant|years)\\b" to listOf("Ages:", "For kids:"),
+            "\\b(indoor|indoors|outdoor|outdoors|inside|outside|rain|rainy)\\b" to listOf("Indoor:"),
+        ).map { (rx, lines) -> unicodeRegex(rx) to lines }
+        private val FIELD_ALWAYS = listOf("Closed:", "Not known:", "About:", "Also called:")
 
         const val NO_MATCH = "(no matching venues found)"
         private const val OUTSIDE_CITY = "outside_city"

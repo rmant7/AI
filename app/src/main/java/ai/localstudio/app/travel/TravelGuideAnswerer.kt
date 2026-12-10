@@ -15,6 +15,7 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
 
     val retriever = TravelRetriever(data)
     val cities = TravelCityMatcher(data.cities)
+    val inputCheck = TravelInputCheck(data)
 
     /** [timing]: where the time went ("model load 9.8 s · read 412 tokens 14.2 s · wrote 31 tokens 3.9 s"), from the runtime's own log lines. */
     class Reply(val raw: String, val contextText: String, val timing: String?)

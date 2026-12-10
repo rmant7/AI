@@ -631,6 +631,9 @@
     <string name="travel_chat_details">Travel guide · %1$s · %2$d places checked</string>
     <string name="travel_off_topic" translatable="false">I only have checked information about places for children in %1$s: parks, playgrounds, museums, zoos, pools and play centres. I don\'t have verified information about %2$s.</string>
     <string name="travel_answer_timing">Answered in %1$.1f s · %2$s</string>
+    <string name="travel_unclear" translatable="false">Sorry, I didn\'t understand that. Could you ask it another way? For example: \"Is there a zoo in %1$s?\" or \"Where can kids play when it rains?\"</string>
+    <string name="travel_not_english" translatable="false">Sorry, I can only read English for now. Could you ask in English? For example: \"Is there a zoo in %1$s?\"</string>
+    <string name="travel_greeting" translatable="false">Hi! I can tell you about places for children in %1$s: parks, playgrounds, museums, zoos, pools and play centres. What would you like to know?</string>
     <string name="travel_model_missing">The travel model (about 510 MB) is downloaded once from Hugging Face. After that everything works offline.</string>
     <string name="travel_caveat">Answers come only from checked venue data for Colombo, Kaunas, Paphos, Pristina and Sarajevo. Check opening hours and prices before you go.</string>
     <string-array name="travel_examples" translatable="false">

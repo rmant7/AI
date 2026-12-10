@@ -1218,29 +1218,31 @@ class ChatActivity : AppCompatActivity() {
             .filter { it.role == Message.ROLE_USER }
             .firstNotNullOfOrNull { answerer.cities.find(it.text) }
         val startedAt = System.currentTimeMillis()
-        if (match == null) {
-            container.appLog.record("TRAVEL_CHAT", "no city in the message: guide note")
-            adapter.add(
-                Message.assistant(body = getString(R.string.travel_chat_intro, data.cities.joinToString(", ")), details = null)
-                    .copy(timestamp = startedAt),
-            )
+        // An answer that needs no model: shown at once, like any reply.
+        fun reply(body: String, why: String): Boolean {
+            container.appLog.record("TRAVEL_CHAT", why)
+            adapter.add(Message.assistant(body = body, details = null).copy(timestamp = startedAt))
             binding.messages.scrollToPosition(adapter.itemCount - 1)
             persist()
             isGenerating = false
             setBusy(false)
             return true
         }
+        val intro = getString(R.string.travel_chat_intro, data.cities.joinToString(", "))
+        val exampleCity = match?.city ?: data.cities.first()
+        when (answerer.inputCheck.check(text)) {
+            ai.localstudio.app.travel.TravelInputCheck.Verdict.GREETING ->
+                return reply(match?.let { getString(R.string.travel_greeting, it.city) } ?: intro, "greeting: guide note")
+            ai.localstudio.app.travel.TravelInputCheck.Verdict.NOT_ENGLISH ->
+                return reply(getString(R.string.travel_not_english, exampleCity), "not English: asked to rephrase")
+            ai.localstudio.app.travel.TravelInputCheck.Verdict.UNCLEAR ->
+                return reply(getString(R.string.travel_unclear, exampleCity), "unclear message: asked to rephrase")
+            ai.localstudio.app.travel.TravelInputCheck.Verdict.OK -> Unit
+        }
+        if (match == null) return reply(intro, "no city in the message: guide note")
         val question = if (direct != null) answerer.cities.normalize(text, direct) else text
         answerer.retriever.offTopic(question, match.city)?.let { topic ->
-            container.appLog.record("TRAVEL_CHAT", "${match.city}: off-topic question ($topic), fixed note")
-            adapter.add(
-                Message.assistant(body = getString(R.string.travel_off_topic, match.city, topic), details = null).copy(timestamp = startedAt),
-            )
-            binding.messages.scrollToPosition(adapter.itemCount - 1)
-            persist()
-            isGenerating = false
-            setBusy(false)
-            return true
+            return reply(getString(R.string.travel_off_topic, match.city, topic), "${match.city}: off-topic question ($topic), fixed note")
         }
         val retrieved = answerer.retriever.forPrompt(question, match.city)
         container.appLog.record("TRAVEL_CHAT", "${match.city}: ${question.length} chars, cards ${retrieved.venues.map { it.venue.id }}")

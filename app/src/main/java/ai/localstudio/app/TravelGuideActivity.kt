@@ -19,6 +19,7 @@ import ai.localstudio.app.models.DownloadState
 import ai.localstudio.app.travel.TravelAnswerText
 import ai.localstudio.app.travel.TravelGuideAnswerer
 import ai.localstudio.app.travel.TravelGuideData
+import ai.localstudio.app.travel.TravelInputCheck
 import ai.localstudio.app.travel.TravelRetriever
 import ai.localstudio.app.travel.TravelVenue
 import ai.localstudio.core.runtime.OperationTimeoutException
@@ -186,6 +187,17 @@ class TravelGuideActivity : AppCompatActivity() {
         hideKeyboard()
 
         binding.travelPlaces.removeAllViews()
+        val note = when (answerer.inputCheck.check(question)) {
+            TravelInputCheck.Verdict.GREETING -> getString(R.string.travel_greeting, city)
+            TravelInputCheck.Verdict.NOT_ENGLISH -> getString(R.string.travel_not_english, city)
+            TravelInputCheck.Verdict.UNCLEAR -> getString(R.string.travel_unclear, city)
+            TravelInputCheck.Verdict.OK -> null
+        }
+        if (note != null) {
+            container.appLog.record("TRAVEL", "$city: no question to answer, fixed note")
+            binding.travelAnswer.text = note
+            return
+        }
         retriever.offTopic(question, city)?.let { topic ->
             container.appLog.record("TRAVEL", "$city: off-topic question ($topic), fixed note")
             binding.travelAnswer.text = getString(R.string.travel_off_topic, city, topic)
