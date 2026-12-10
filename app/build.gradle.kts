@@ -79,8 +79,9 @@ android {
         applicationId = "ai.localstudio.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        // The CI run number, so Android's App info shows which build is installed ("0.1.523").
+        versionCode = ciRun.toIntOrNull() ?: 1
+        versionName = if (ciRun.toIntOrNull() != null) "0.1.$ciRun" else "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("String", "CI_RUN", "\"$ciRun\"")

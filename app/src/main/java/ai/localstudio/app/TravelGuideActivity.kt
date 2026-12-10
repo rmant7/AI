@@ -58,6 +58,7 @@ class TravelGuideActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityTravelGuideBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.travelBuild.text = getString(R.string.travel_build, BuildConfig.CI_RUN, BuildConfig.GIT_SHA)
         binding.root.applySystemBarInsets(applyImeInset = true)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         setTitle(R.string.menu_travel_guide)
