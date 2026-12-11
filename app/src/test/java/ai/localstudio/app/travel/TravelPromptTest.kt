@@ -27,6 +27,16 @@ class TravelPromptTest {
     }
 
     @Test
+    fun theSecondZooOfTheSameKindIsAddedAfterTheAnswer() {
+        val res = retriever.forPrompt("What time does the zoo open?", "Kaunas")
+        assertTrue(res.formatContext().contains("Opening hours:"))
+        assertTrue(!res.formatContext().contains("Prices:"))
+        val also = res.alsoFor("Opening hours of ZOOPARK.LT Kaunas: 10:00-20:00. [kaunas/zoopark-mega]")
+        assertTrue(also, also.startsWith("Also Lithuanian Zoo") && also.endsWith("[kaunas/lithuanian-zoo]"))
+        assertEquals("", retriever.forPrompt("Is there a zoo?", "Kaunas").alsoFor("x [kaunas/lithuanian-zoo]"))
+    }
+
+    @Test
     fun listsGetShortCards() {
         val full = retriever.retrieveSmart("Which museums are good for children?", "Kaunas")
         val short = retriever.forPrompt("Which museums are good for children?", "Kaunas")

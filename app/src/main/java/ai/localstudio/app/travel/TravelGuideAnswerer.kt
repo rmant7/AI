@@ -38,7 +38,8 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
                 )
             }
         }
-        return Reply(reply.text, contextText, TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
+        val also = retrieved.alsoFor(reply.text)
+        return Reply(if (also.isEmpty()) reply.text else reply.text.trimEnd() + "\n\n" + also, contextText, TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
     }
 
     /**
