@@ -117,7 +117,13 @@ class TravelGuideActivity : AppCompatActivity() {
         super.onResume()
         // The file can be deleted on the Models screen while this one is stopped.
         renderModelStatus()
+        container.travelGuideInFront = true
         warmUp()
+    }
+
+    override fun onPause() {
+        container.travelGuideInFront = false
+        super.onPause()
     }
 
     /**

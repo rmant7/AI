@@ -1862,7 +1862,14 @@ class AppContainer private constructor(private val context: Context) {
                 ) {
                     return
                 }
-                CoroutineScope(Dispatchers.IO).launch { releaseMemoryUnderPressure("trim level $level", level) }
+                // On the Travel guide screen the model is what the person is using: a phone with little free RAM
+                // sends RUNNING_LOW between two questions, and unloading there cost the next answer an 8 s
+                // reload plus the saved prompt start. It still goes at RUNNING_CRITICAL.
+                val keepModel = travelGuideInFront && level < android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                if (keepModel) appLog.record("TRAVEL", "trim level $level: keeping the travel model loaded")
+                CoroutineScope(Dispatchers.IO).launch {
+                    releaseMemoryUnderPressure("trim level $level", level, includeLocalModels = !keepModel)
+                }
             }
 
             override fun onLowMemory() {
@@ -3157,6 +3164,9 @@ class AppContainer private constructor(private val context: Context) {
      * when the model is not installed or the load failed (the question then
      * loads it the usual way and reports the failure there).
      */
+    /** Set by TravelGuideActivity while it is in front (see onTrimMemory above). */
+    @Volatile var travelGuideInFront = false
+
     suspend fun warmTravelGuide(repoId: String, systemPrompt: String): Long? {
         val source = travelGuideSource(repoId, systemPrompt) ?: return null
         val entry = localRegistry(ModelPurpose.CHAT).find(travelGuideSeed(repoId).id) ?: return null
