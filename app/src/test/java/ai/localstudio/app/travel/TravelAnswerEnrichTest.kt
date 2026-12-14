@@ -43,4 +43,39 @@ class TravelAnswerEnrichTest {
         val noInfoCited = "I don't have verified information about its prices. [pristina/bear-sanctuary]"
         assertEquals(noInfoCited, TravelAnswerText.enrich(noInfoCited, listOf(bears), byId::get))
     }
+
+    @Test
+    fun answerInAnotherLanguageThatCitesNothingAlsoGetsTheClosestPlaces() {
+        val answer = "Ich habe keine verifizierten Informationen über Disneyland in Pristina."
+        assertEquals(
+            "$answer\n\nClosest places I have in Pristina:\n" +
+                "• Bear Sanctuary: Rescued bears in big enclosures. [pristina/bear-sanctuary]",
+            TravelAnswerText.enrich(answer, listOf(bears), byId::get),
+        )
+    }
+
+    @Test
+    fun firstSentenceIsNotCutAtAnInitial() {
+        val museum = venue("kaunas/aviation-museum", "Aviation Museum", "Aviation museum at the old S. Darius airfield. Planes.")
+        assertEquals("• Aviation Museum: Aviation museum at the old S. Darius airfield. [kaunas/aviation-museum]", TravelAnswerText.placeLine(museum))
+    }
+
+    @Test
+    fun bareListInAnotherLanguageIsEnrichedToo() {
+        val answer = "في بريشتينا، لدي معلومات مؤكدة حول: Bear Sanctuary [pristina/bear-sanctuary]؛ Germia Park [pristina/germia-park]."
+        assertEquals(
+            "في بريشتينا، لدي معلومات مؤكدة حول:\n" +
+                "• Bear Sanctuary: Rescued bears in big enclosures. [pristina/bear-sanctuary]\n" +
+                "• Germia Park: Forest park with playgrounds [pristina/germia-park]",
+            TravelAnswerText.enrich(answer, listOf(bears, park), byId::get),
+        )
+    }
+
+    @Test
+    fun singlePlaceWithDetailsIsNotAList() {
+        val answer = "Opening hours of Bear Sanctuary: 10:00-18:00 [pristina/bear-sanctuary]; also Germia Park: dawn to dusk [pristina/germia-park]"
+        assertEquals(answer, TravelAnswerText.enrich(answer, listOf(bears, park), byId::get))
+        val one = "You can see bears at Bear Sanctuary [pristina/bear-sanctuary]. It is open daily."
+        assertEquals(one, TravelAnswerText.enrich(one, listOf(bears), byId::get))
+    }
 }

@@ -43,15 +43,15 @@ object LoraAdapters {
 
     val SEEDS = listOf(
         LoraAdapterSeed(
-            id = "gemma4-e4b-travel-v2",
-            title = "Travel guide + health answers",
+            id = "gemma4-e4b-travel-v3",
+            title = "Travel guide + health answers (any language)",
             description = "Children's attractions in Colombo, Kaunas, Paphos, Sarajevo and Pristina from the verified " +
-                "cheaptrip.guru data, plus practical health answers for travelling families without the " +
-                "\"I can't give medical advice\" refusal.",
+                "cheaptrip.guru data, plus practical health and medication answers without the " +
+                "\"I can't give medical advice\" refusal. Answers in the language of the question.",
             baseSeedIds = setOf("gemma-4-e4b-it-q4"),
             repoId = "omarhatem33/TravelModel-Gemma4-E4B-GGUF",
-            fileName = "gemma4-e4b-travel-v2-lora-f16.gguf",
-            approxSizeBytes = 139_561_600,
+            fileName = "gemma4-e4b-travel-v3-lora-f16.gguf",
+            approxSizeBytes = 209_324_800,
             travelGuide = true,
         ),
     )

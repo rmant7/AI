@@ -398,9 +398,10 @@ object TravelAnswerText {
         return withoutCitations(text)
     }
 
-    private val VERIFIED_LIST = Regex("""^(In [^,\n]+, my verified list includes):\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
-    private val NO_INFO = Regex("""(don't|do not) have (any )?verified information""", RegexOption.IGNORE_CASE)
-    private val FIRST_SENTENCE = Regex("""^(.+?[.!?])(\s|$)""", RegexOption.DOT_MATCHES_ALL)
+    /** "<intro, any language>: Name [id]; Name [id]; ..." and nothing else: a bare list of two or more places. */
+    private val VERIFIED_LIST = Regex("""^([^\n\[\]]{3,200}?):\s*((?:[^\[\]\n:]+?\[[a-z0-9-]+/[a-z0-9-]+\][\s;،,.]*){2,})$""")
+    // Two lowercase letters before the stop, so "the old S. Darius..." is not cut at the initial.
+    private val FIRST_SENTENCE = Regex("""^(.+?[a-z0-9)]{2}[.!?])(\s|$)""", RegexOption.DOT_MATCHES_ALL)
 
     /** "• Name: first sentence of its verified description [id]". */
     fun placeLine(venue: TravelVenue): String {
@@ -412,9 +413,9 @@ object TravelAnswerText {
     /**
      * Makes a terse answer useful without letting anything new in: a bare
      * "my verified list includes: A [id]; B [id]" gets one line per place
-     * from its verified description, and an "I don't have verified
-     * information" that cites nothing gets the retrieved places as the
-     * closest alternatives. Only text from the data is added.
+     * from its verified description, and an answer that cites no
+     * place ("I don't have verified information...", in any language) gets
+     * the retrieved places as the closest alternatives. Only text from the data is added.
      */
     fun enrich(answer: String, retrieved: List<TravelVenue>, byId: (String) -> TravelVenue?): String {
         val list = VERIFIED_LIST.find(answer.trim())
@@ -424,7 +425,8 @@ object TravelAnswerText {
                 return list.groupValues[1] + ":\n" + venues.joinToString("\n") { placeLine(it!!) }
             }
         }
-        if (NO_INFO.containsMatchIn(answer) && citedIds(answer).isEmpty() && retrieved.isNotEmpty()) {
+        // No venue cited: the asked thing is not in the data, in whatever language the answer says so.
+        if (citedIds(answer).isEmpty() && retrieved.isNotEmpty()) {
             val city = retrieved.map { it.city }.distinct().singleOrNull()
             val where = if (city != null) " in $city" else ""
             return answer.trimEnd() + "\n\nClosest places I have$where:\n" + retrieved.joinToString("\n") { placeLine(it) }
