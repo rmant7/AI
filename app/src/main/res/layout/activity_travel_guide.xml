@@ -61,6 +61,7 @@
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:id="@+id/travelQuestionLayout"
             android:layout_marginTop="8dp"
             android:hint="@string/travel_question_hint">
 

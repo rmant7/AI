@@ -612,6 +612,7 @@
     <string name="menu_travel_guide">Путеводитель</string>
     <string name="travel_city_hint">Город</string>
     <string name="travel_question_hint">Вопрос о местах для детей (на английском)</string>
+    <string name="travel_question_hint_any">Вопрос о местах для детей или о чём угодно, на любом языке</string>
     <string name="travel_ask">Спросить</string>
     <string name="travel_show_context">Что видела модель</string>
     <string name="travel_hide_context">Скрыть, что видела модель</string>

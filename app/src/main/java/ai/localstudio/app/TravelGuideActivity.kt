@@ -163,6 +163,7 @@ class TravelGuideActivity : AppCompatActivity() {
         // A base model + its travel adapter (see LoraAdapters.travelGuide) is installed by definition.
         val seed = if (answerSeed.isCustom) answerSeed else null
         val state = seed?.let { container.downloads.stateOf(it) } ?: DownloadState.Installed
+        binding.travelQuestionLayout.hint = getString(if (seed == null) R.string.travel_question_hint_any else R.string.travel_question_hint)
         binding.travelModelStatus.text = when (state) {
             DownloadState.Installed -> getString(R.string.travel_model_ready, if (seed == null) "${answerSeed.title} + LoRA" else answerSeed.title)
             is DownloadState.Running -> getString(R.string.travel_model_downloading, (state.progress.fraction * 100).toInt())
@@ -200,6 +201,16 @@ class TravelGuideActivity : AppCompatActivity() {
         hideKeyboard()
 
         binding.travelPlaces.removeAllViews()
+        // Gemma + its travel adapter reads any language and anything, so only greetings get the fixed note.
+        val fullModel = !answerSeed.isCustom
+        if (fullModel) {
+            if (answerer.inputCheck.check(question) == TravelInputCheck.Verdict.GREETING) {
+                binding.travelAnswer.text = getString(R.string.travel_greeting, city)
+            } else {
+                askFullModel(answerer, retriever, city, question, data)
+            }
+            return
+        }
         val note = when (answerer.inputCheck.check(question)) {
             TravelInputCheck.Verdict.GREETING -> getString(R.string.travel_greeting, city)
             TravelInputCheck.Verdict.NOT_ENGLISH -> getString(R.string.travel_not_english, city)
@@ -238,6 +249,61 @@ class TravelGuideActivity : AppCompatActivity() {
                 val ms = System.currentTimeMillis() - startedAt
                 container.appLog.record("TRAVEL", "done in $ms ms, ${reply.raw.length} chars back, context ${reply.contextText.length} chars; ${reply.timing}")
                 // Where the seconds went, on screen: the numbers that decide what to speed up next.
+                binding.travelModelStatus.text = getString(R.string.travel_answer_timing, ms / 1000.0, reply.timing ?: "")
+            } catch (e: OperationTimeoutException) {
+                binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, e.limitMs / 1000)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, TravelGuideAnswerer.GENERATION_TIMEOUT_MS / 1000)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                container.appLog.record("TRAVEL", "FAILED: ${e.javaClass.simpleName}: ${e.message}")
+                binding.travelAnswer.text = getString(R.string.chat_compare_generic_error, e.message ?: e.toString())
+            } finally {
+                GenerationKeepAliveService.end(app)
+                setBusy(false)
+            }
+        }
+    }
+
+    /**
+     * With the full model: route first (any language; places or not), then
+     * either a general answer or the usual venue search on the English
+     * version of the question, answered in the question's own language.
+     */
+    private fun askFullModel(answerer: TravelGuideAnswerer, retriever: TravelRetriever, city: String, question: String, data: TravelGuideData) {
+        binding.travelAnswer.text = "…"
+        setBusy(true)
+        val app = applicationContext
+        askJob = lifecycleScope.launch {
+            GenerationKeepAliveService.begin(app)
+            val startedAt = System.currentTimeMillis()
+            val onPartial: (String) -> Unit = { partial ->
+                if (partial.isNotBlank()) runOnUiThread { if (askJob?.isActive == true) binding.travelAnswer.text = partial }
+            }
+            try {
+                val route = withContext(Dispatchers.IO) { answerer.route(question, city) }
+                    ?: TravelGuideAnswerer.Route.Places(question)
+                val reply = when (route) {
+                    TravelGuideAnswerer.Route.General -> {
+                        container.appLog.record("TRAVEL", "$city: ${question.length} chars, general question")
+                        withContext(Dispatchers.IO) { answerer.answerGeneral(question, onPartial) }
+                    }
+                    is TravelGuideAnswerer.Route.Places -> {
+                        val topic = retriever.offTopic(route.englishQuery, city)
+                        if (topic != null) {
+                            container.appLog.record("TRAVEL", "$city: off-topic question ($topic), fixed note")
+                            binding.travelAnswer.text = getString(R.string.travel_off_topic, city, topic)
+                            return@launch
+                        }
+                        val retrieved = retriever.forPrompt(route.englishQuery, city)
+                        container.appLog.record("TRAVEL", "$city: ${question.length} chars, cards ${retrieved.venues.map { it.venue.id }}")
+                        withContext(Dispatchers.IO) { answerer.answer(retrieved, question, onPartial) }
+                    }
+                } ?: throw IllegalStateException(getString(R.string.travel_model_missing))
+                showAnswer(TravelAnswerText.clean(reply.raw), reply.contextText, data)
+                val ms = System.currentTimeMillis() - startedAt
+                container.appLog.record("TRAVEL", "done in $ms ms, ${reply.raw.length} chars back, context ${reply.contextText.length} chars; ${reply.timing}")
                 binding.travelModelStatus.text = getString(R.string.travel_answer_timing, ms / 1000.0, reply.timing ?: "")
             } catch (e: OperationTimeoutException) {
                 binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, e.limitMs / 1000)

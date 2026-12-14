@@ -616,6 +616,7 @@
     <string name="menu_travel_guide">Travel guide</string>
     <string name="travel_city_hint">City</string>
     <string name="travel_question_hint">Ask about places for kids (in English)</string>
+    <string name="travel_question_hint_any">Ask about places for kids, or anything else, in any language</string>
     <string name="travel_ask">Ask</string>
     <string name="travel_show_context">What the model saw</string>
     <string name="travel_hide_context">Hide what the model saw</string>

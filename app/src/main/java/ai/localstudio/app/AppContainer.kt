@@ -3227,11 +3227,17 @@ class AppContainer private constructor(private val context: Context) {
         }.onFailure { appLog.record("TRAVEL", "warm-up failed: ${it.javaClass.simpleName}: ${it.message}") }.getOrNull()
     }
 
-    /** [orchestrator] answers one travel question; [contextTokens] is the window the model is loaded with. */
-    class TravelGuideSource(val label: String, val orchestrator: Orchestrator, val contextTokens: Int)
+    /**
+     * [orchestrator] answers one travel question; [contextTokens] is the window the model is loaded with.
+     * [general] is set when the guide answers with a full model + its travel adapter (Gemma): the same
+     * loaded model with no system prompt, for routing a question (any language) and for questions that
+     * are not about places (health, general). Null for the small TravelModel, which cannot do either.
+     */
+    class TravelGuideSource(val label: String, val orchestrator: Orchestrator, val contextTokens: Int, val general: Orchestrator? = null)
 
     private var travelGuideOrchestrator: Orchestrator? = null
     private var travelGuideSignature: String? = null
+    private var travelGuideGeneral: Orchestrator? = null
 
     /**
      * Null until the travel model is downloaded. Built like
@@ -3261,30 +3267,34 @@ class AppContainer private constructor(private val context: Context) {
             kotlinx.coroutines.runBlocking { releaseMemoryUnderPressure("travel guide model load", includeLocalModels = false) }
             val candidates = listOf(candidate)
             val runtime: ModelRuntime = FallbackTextRuntime(candidates)
-            val executors = NodeExecutors(
-                selector = ModelSelector(registry(runtime, candidates), selectionDevice()),
-                runtimeManager = RuntimeManager(
-                    budgetBytes = { device.usableRamBytes },
-                    runtimes = mapOf(runtime.kind to runtime, whisperCppRuntime.kind to whisperCppRuntime),
-                ),
+            val selector = ModelSelector(registry(runtime, candidates), selectionDevice())
+            // One manager for both orchestrators below: the model is loaded once and stays resident for either.
+            val runtimeManager = RuntimeManager(
+                budgetBytes = { device.usableRamBytes },
+                runtimes = mapOf(runtime.kind to runtime, whisperCppRuntime.kind to whisperCppRuntime),
+            )
+            fun build(prompt: String?, maxTokens: Int, temperature: Double, repeatPenalty: Double) = Orchestrator(CapabilityRouter(), PipelineEngine(NodeExecutors(
+                selector = selector,
+                runtimeManager = runtimeManager,
                 contextEngine = ContextEngine(),
                 memory = memory,
                 memoryExperiment = memoryExperimentRunner,
                 memoryExperimentMode = ExperimentMode.COMMERCIAL_MEMORY,
-                systemPrompt = systemPrompt,
+                systemPrompt = prompt,
                 contextWindowTokens = contextTokens,
-                defaultTemperature = 0.0,
-                defaultTopP = 1.0,
+                defaultTemperature = temperature,
+                defaultTopP = if (temperature > 0) 0.95 else 1.0,
                 defaultTopK = 40,
-                defaultRepeatPenalty = 1.0,
-                defaultMaxTokens = TRAVEL_GUIDE_MAX_OUTPUT_TOKENS,
-            )
-            Orchestrator(CapabilityRouter(), PipelineEngine(executors.build())).also {
+                defaultRepeatPenalty = repeatPenalty,
+                defaultMaxTokens = maxTokens,
+            ).build()))
+            travelGuideGeneral = if (seed.isCustom) null else build(null, TRAVEL_GUIDE_GENERAL_MAX_OUTPUT_TOKENS, 0.0, 1.1)
+            build(systemPrompt, TRAVEL_GUIDE_MAX_OUTPUT_TOKENS, 0.0, 1.0).also {
                 travelGuideOrchestrator = it
                 travelGuideSignature = signature
             }
         }
-        return TravelGuideSource(candidate.label, orchestrator, contextTokens)
+        return TravelGuideSource(candidate.label, orchestrator, contextTokens, travelGuideGeneral)
     }
 
     /**
@@ -3927,6 +3937,8 @@ class AppContainer private constructor(private val context: Context) {
         // Travel answers are a few sentences or a short list; the fine-tune's
         // longest training answer is well under this.
         private const val TRAVEL_GUIDE_MAX_OUTPUT_TOKENS = 384
+        // A health or general answer from the full model: a few short paragraphs.
+        private const val TRAVEL_GUIDE_GENERAL_MAX_OUTPUT_TOKENS = 640
 
         // A local model's own output length, capped independently of
         // settings.maxResponseTokens — see its call site in buildOrchestrator().
