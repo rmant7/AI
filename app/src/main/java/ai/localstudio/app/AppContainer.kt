@@ -95,6 +95,9 @@ import ai.localstudio.app.models.LocalModels
 import ai.localstudio.app.models.ModelPurpose
 import ai.localstudio.app.models.ModelDownloadService
 import ai.localstudio.app.models.ModelDownloads
+import ai.localstudio.app.models.LoraAdapters
+import ai.localstudio.app.models.LoraDownloads
+import ai.localstudio.app.models.LoraStore
 import ai.localstudio.app.models.ModelStore
 import ai.localstudio.app.models.TranslationModels
 import ai.localstudio.app.routing.ModelCooldownStore
@@ -2216,6 +2219,36 @@ class AppContainer private constructor(private val context: Context) {
 
     val modelStore = ModelStore(context, modelInstallation)
 
+    val loraStore = LoraStore(modelStore.directory())
+
+    val loraDownloads = LoraDownloads(
+        loraStore,
+        log = { appLog.record("LORA", it) },
+        onInstalled = { onLoraAdaptersChanged("installed ${it.id}") },
+    )
+
+    /** The adapters a load of [seedId] applies: switched on, downloaded, made for it. */
+    fun activeLoraAdapters(seedId: String): List<ai.localstudio.core.registry.LoraAdapterFile> =
+        LoraAdapters.active(
+            seedId,
+            settings.enabledLoraIds,
+            scaleOf = { settings.loraScale(it.id, it.defaultScale) },
+            installedFile = loraStore::installedFile,
+        )
+
+    /**
+     * After an adapter is switched, re-weighted, downloaded or deleted: the
+     * next turn must load the model with the new set. The router is rebuilt
+     * (its signature includes the set), and an idle resident copy carrying
+     * the old set is freed, so the next turn loads it fresh. A copy busy
+     * answering right now is left alone and picks the change up at its next load.
+     */
+    fun onLoraAdaptersChanged(reason: String) {
+        cachedOrchestrator = null
+        appLog.record("LORA", "changed ($reason): enabled=${settings.enabledLoraIds}")
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { releaseLocalModels() }
+    }
+
     val downloads = ModelDownloads(
         modelStore,
         tokenProvider = { settings.huggingFaceToken.ifBlank { null } },
@@ -2700,6 +2733,8 @@ class AppContainer private constructor(private val context: Context) {
                 // one pick up the right context size on the very next message,
                 // not just whenever some unrelated setting also changes.
                 documents.list().isNotEmpty(),
+                // Which adapters a local model loads with (switched on, strength, downloaded).
+                installedSeeds(ModelPurpose.CHAT).joinToString(";") { seed -> activeLoraAdapters(seed.id).joinToString(",") { "${it.path}@${it.scale}" } },
             ) +
                 enabled.flatMap { listOf(settings.chatModelFor(it.id), settings.apiKeyFor(it.id)) } +
                 // Which local model is actually installed can change without
@@ -3728,6 +3763,7 @@ class AppContainer private constructor(private val context: Context) {
                             // orchestrator's binding never goes stale.
                             requiredRamBytes = null,
                             mmprojArtifact = projector?.absolutePath,
+                            loraAdapters = activeLoraAdapters(seed.id),
                         ),
                     ),
                 ),

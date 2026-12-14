@@ -97,6 +97,12 @@ data class RuntimeBinding(
      * downloaded — the runtime treats both the same way: text-only.
      */
     val mmprojArtifact: String? = null,
+    /**
+     * LoRA adapters to apply on top of [artifact] when it loads, in order:
+     * llama.cpp GGUF LoRA files made for this base model, each with its
+     * strength (1.0 = as trained). Empty for a plain model.
+     */
+    val loraAdapters: List<LoraAdapterFile> = emptyList(),
 ) {
     init {
         require(fileSizeBytes > 0) { "fileSizeBytes must be positive for $artifact" }
@@ -192,3 +198,11 @@ data class ModelCatalog(
     val updatedAt: String? = null,
     val models: List<ModelDescriptor>,
 )
+
+/** One LoRA adapter file and the strength it is applied at (1.0 = as trained). */
+@Serializable
+data class LoraAdapterFile(val path: String, val scale: Float = 1f) {
+    init {
+        require(scale in 0f..2f) { "LoRA scale must be in 0..2, was $scale for $path" }
+    }
+}

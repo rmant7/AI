@@ -89,6 +89,18 @@ class LlamaBridge {
 
     external fun nativeFree(handle: Long)
 
+    /**
+     * Applies LoRA adapters (llama.cpp GGUF LoRA files made for this same
+     * base model) on top of the loaded weights, replacing any applied
+     * before; an empty [paths] removes them. [scales] is each adapter's
+     * strength, 1.0 being the strength it was trained at. Drops the cached
+     * prompt, since it was computed with the previous weights. Returns the
+     * number applied, -(i + 1) when `paths[i]` could not be loaded (wrong
+     * file, or made for another model), or -1000 when the context refused
+     * the set; nothing changes on a failure.
+     */
+    external fun nativeSetLoraAdapters(handle: Long, paths: Array<String>, scales: FloatArray): Int
+
     /** Asks generation to stop; takes effect at the next token, not instantly. */
     external fun nativeCancel(handle: Long)
 
@@ -179,8 +191,9 @@ class LlamaBridge {
          * device check run before such a change is STALE after it.
          * 1: before tracking. 2: seq_rm fallback, NDEBUG, several images per turn.
          * 3: positions after a text chunk between images (a second image was decoded over the first).
+         * 4: LoRA adapters (nativeSetLoraAdapters).
          */
-        const val JNI_REVISION = 3
+        const val JNI_REVISION = 4
 
         /**
          * Whether the native library is present and loadable on this device.

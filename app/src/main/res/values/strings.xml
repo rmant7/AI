@@ -643,4 +643,16 @@
         <item>Something for a rainy day?</item>
         <item>Where can kids swim?</item>
     </string-array>
+    <string name="menu_adapters">Adapters (LoRA)</string>
+    <string name="adapters_intro">An adapter is a small add-on file (100–300 MB) that changes how a model answers, without downloading a whole new model. It is applied on top of its base model every time that model loads. Download the base model on the Models screen and choose it for chat, then switch the adapter on here.</string>
+    <string name="adapters_use">Use with its base model</string>
+    <string name="adapters_strength">Strength: %1$d%%</string>
+    <string name="adapters_base_ready">Base model: %1$s (downloaded)</string>
+    <string name="adapters_base_missing">Base model: %1$s (not downloaded yet, see Models)</string>
+    <string name="adapters_not_downloaded">Not downloaded · %1$s</string>
+    <string name="adapters_downloading">Downloading %1$s of %2$s</string>
+    <string name="adapters_installed">Downloaded · %1$s</string>
+    <string name="adapters_failed">Download failed: %1$s</string>
+    <string name="adapters_cancel">Cancel</string>
+    <string name="adapters_delete">Delete</string>
 </resources>

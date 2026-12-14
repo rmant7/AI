@@ -458,6 +458,25 @@ class LlamaCppRuntime(
         try {
             log("LOCAL_LOAD", "${file.name}: ready in ${loadMs}ms (free RAM: ${effectiveHeadroomBytes() / (1024 * 1024)} MB)")
 
+            // LoRA adapters the user switched on for this model. A failure
+            // fails the load: answering without an adapter the user chose
+            // would look like the adapter does nothing.
+            if (binding.loraAdapters.isNotEmpty()) {
+                val adapters = binding.loraAdapters
+                val names = adapters.joinToString { "${File(it.path).name} x${it.scale}" }
+                val applied = LlamaBridge.nativeOpMutex.withLock {
+                    runCatching {
+                        bridge.nativeSetLoraAdapters(handle, adapters.map { it.path }.toTypedArray(), adapters.map { it.scale }.toFloatArray())
+                    }.getOrDefault(-1000)
+                }
+                if (applied != adapters.size) {
+                    val which = if (applied in -adapters.size..-1) File(adapters[-applied - 1].path).name else names
+                    log("LOCAL_LOAD", "${file.name}: LoRA FAILED ($applied): $which")
+                    throw ModelLoadException("LoRA adapter $which could not be applied to ${file.name} (made for another model?)")
+                }
+                log("LOCAL_LOAD", "${file.name}: LoRA applied: $names")
+            }
+
             // Not loaded here: the projector (~1 GB for Gemma's) is only
             // needed for a turn that actually carries an image, and loading
             // it eagerly cost that much RAM on every text-only chat (real

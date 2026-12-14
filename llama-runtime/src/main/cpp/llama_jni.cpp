@@ -110,6 +110,10 @@ struct Session {
     // all (nullptr mmproj) behaves exactly as it always did; nothing here
     // changes the plain-text path.
     mtmd_context *mctx = nullptr;
+    // LoRA adapters applied on top of the weights by nativeSetLoraAdapters,
+    // in the order given. Freed with the model (llama.cpp frees adapters
+    // still attached to it in llama_model_free), or here when replaced.
+    std::vector<llama_adapter_lora *> loras;
     // Tokens actually resident in the KV cache after the last successful
     // call — the prompt tokens that were decoded plus whatever generated
     // tokens were themselves decoded back in. Compared against the next
@@ -922,6 +926,62 @@ Java_ai_localstudio_app_llama_LlamaBridge_nativeFree(JNIEnv *, jobject, jlong ha
     if (session->ctx != nullptr) llama_free(session->ctx);
     if (session->model != nullptr) llama_model_free(session->model);
     delete session;
+}
+
+/**
+ * Replaces the LoRA adapters on this session with [paths] at [scales]
+ * (an empty array removes them all). Each file is a llama.cpp GGUF LoRA
+ * (convert_lora_to_gguf.py) made for this same base model; a file that
+ * does not match the model's tensors is refused by llama_adapter_lora_init.
+ * The KV cache and the saved prefix state were computed with the old
+ * weights, so both are dropped: the next turn decodes its prompt fresh.
+ * Returns the number of adapters applied, or -(i + 1) when paths[i] could
+ * not be loaded, or -1000 when the context refused the set (nothing
+ * changes in either failure case).
+ */
+JNIEXPORT jint JNICALL
+Java_ai_localstudio_app_llama_LlamaBridge_nativeSetLoraAdapters(
+    JNIEnv *env, jobject, jlong handle, jobjectArray paths, jfloatArray scales) {
+    auto *session = reinterpret_cast<Session *>(handle);
+    if (session == nullptr || session->model == nullptr || session->ctx == nullptr) return -1000;
+  try {
+    const jsize n = env->GetArrayLength(paths);
+    if (env->GetArrayLength(scales) != n) return -1000;
+    std::vector<float> scaleValues((size_t) n);
+    if (n > 0) env->GetFloatArrayRegion(scales, 0, n, scaleValues.data());
+    std::vector<llama_adapter_lora *> loaded;
+    for (jsize i = 0; i < n; i++) {
+        auto *jpath = (jstring) env->GetObjectArrayElement(paths, i);
+        const std::string path = toStdString(env, jpath);
+        env->DeleteLocalRef(jpath);
+        llama_adapter_lora *adapter = llama_adapter_lora_init(session->model, path.c_str());
+        if (adapter == nullptr) {
+            LOGE("failed to load LoRA adapter %s", path.c_str());
+            for (auto *a : loaded) llama_adapter_lora_free(a);
+            return -(i + 1);
+        }
+        loaded.push_back(adapter);
+    }
+    if (llama_set_adapters_lora(session->ctx, loaded.data(), loaded.size(), scaleValues.data()) != 0) {
+        LOGE("llama_set_adapters_lora refused %d adapter(s)", (int) n);
+        for (auto *a : loaded) llama_adapter_lora_free(a);
+        return -1000;
+    }
+    for (auto *a : session->loras) llama_adapter_lora_free(a);
+    session->loras = loaded;
+    llama_memory_seq_rm(llama_get_memory(session->ctx), 0, -1, -1);
+    session->cachedTokens.clear();
+    session->prefixState.clear();
+    session->prefixTokens.clear();
+    LOGI("%d LoRA adapter(s) applied", (int) n);
+    return n;
+  } catch (const std::exception &e) {
+    LOGE("nativeSetLoraAdapters: exception: %s", e.what());
+    return -1000;
+  } catch (...) {
+    LOGE("nativeSetLoraAdapters: unknown exception");
+    return -1000;
+  }
 }
 
 JNIEXPORT void JNICALL

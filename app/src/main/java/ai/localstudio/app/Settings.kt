@@ -174,6 +174,16 @@ class Settings(context: Context) {
         get() = repoSet(KEY_HIDDEN_MODEL_IDS)
         set(value) = putRepoSet(KEY_HIDDEN_MODEL_IDS, value)
 
+    /** [ai.localstudio.app.models.LoraAdapterSeed.id]s switched on (see the Adapters screen). */
+    var enabledLoraIds: Set<String>
+        get() = repoSet(KEY_ENABLED_LORAS)
+        set(value) = putRepoSet(KEY_ENABLED_LORAS, value)
+
+    /** An adapter's strength, 1.0 = as trained; [default] until the user moves its slider. */
+    fun loraScale(id: String, default: Float = 1f): Float = prefs.getFloat("$KEY_LORA_SCALE:$id", default).coerceIn(0f, 2f)
+
+    fun setLoraScale(id: String, scale: Float) = prefs.edit().putFloat("$KEY_LORA_SCALE:$id", scale.coerceIn(0f, 2f)).apply()
+
     private fun putRepoSet(key: String, value: Set<String>) =
         prefs.edit().putString(key, value.joinToString(",")).apply()
 
@@ -412,6 +422,8 @@ class Settings(context: Context) {
         const val KEY_COMPARE_MODE = "compareMode"
         const val KEY_RAM_PERCENT = "ramBudgetPercent"
         const val KEY_HF_TOKEN = "huggingFaceToken"
+        const val KEY_ENABLED_LORAS = "enabledLoras"
+        const val KEY_LORA_SCALE = "loraScale"
         const val KEY_DOWNLOAD_POLICY = "downloadPolicy"
         const val KEY_AUTO_DOWNLOAD = "autoDownloadEnabled"
         // Replaces the #488 experiment's "mapModelWeights" switch, which is no longer read.

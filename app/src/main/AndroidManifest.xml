@@ -113,6 +113,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".AdaptersActivity"
+            android:exported="false"
+            android:label="@string/menu_adapters"
+            android:parentActivityName=".ChatActivity" />
+
+        <activity
             android:name=".TravelGuideActivity"
             android:exported="false"
             android:label="@string/menu_travel_guide"
