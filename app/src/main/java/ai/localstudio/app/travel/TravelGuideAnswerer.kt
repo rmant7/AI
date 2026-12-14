@@ -16,6 +16,7 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
     val retriever = TravelRetriever(data)
     val cities = TravelCityMatcher(data.cities)
     val inputCheck = TravelInputCheck(data)
+    private val venuesById = data.venues.associateBy { it.id }
 
     /** [timing]: where the time went ("model load 9.8 s · read 412 tokens 14.2 s · wrote 31 tokens 3.9 s"), from the runtime's own log lines. */
     class Reply(val raw: String, val contextText: String, val timing: String?)
@@ -39,7 +40,8 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             }
         }
         val also = retrieved.alsoFor(reply.text)
-        return Reply(if (also.isEmpty()) reply.text else reply.text.trimEnd() + "\n\n" + also, contextText, TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
+        val text = TravelAnswerText.enrich(TravelAnswerText.clean(reply.text), retrieved.venues.map { it.venue }, venuesById::get)
+        return Reply(if (also.isEmpty()) text else text.trimEnd() + "\n\n" + also, contextText, TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
     }
 
     /**

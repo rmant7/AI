@@ -398,6 +398,40 @@ object TravelAnswerText {
         return withoutCitations(text)
     }
 
+    private val VERIFIED_LIST = Regex("""^(In [^,\n]+, my verified list includes):\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
+    private val NO_INFO = Regex("""(don't|do not) have (any )?verified information""", RegexOption.IGNORE_CASE)
+    private val FIRST_SENTENCE = Regex("""^(.+?[.!?])(\s|$)""", RegexOption.DOT_MATCHES_ALL)
+
+    /** "• Name: first sentence of its verified description [id]". */
+    fun placeLine(venue: TravelVenue): String {
+        val d = venue.description.trim()
+        val first = (FIRST_SENTENCE.find(d)?.groupValues?.get(1) ?: d).take(220)
+        return if (first.isEmpty()) "• ${venue.name} [${venue.id}]" else "• ${venue.name}: $first [${venue.id}]"
+    }
+
+    /**
+     * Makes a terse answer useful without letting anything new in: a bare
+     * "my verified list includes: A [id]; B [id]" gets one line per place
+     * from its verified description, and an "I don't have verified
+     * information" that cites nothing gets the retrieved places as the
+     * closest alternatives. Only text from the data is added.
+     */
+    fun enrich(answer: String, retrieved: List<TravelVenue>, byId: (String) -> TravelVenue?): String {
+        val list = VERIFIED_LIST.find(answer.trim())
+        if (list != null) {
+            val venues = citedIds(list.groupValues[2]).map { byId(it) }
+            if (venues.isNotEmpty() && venues.all { it != null }) {
+                return list.groupValues[1] + ":\n" + venues.joinToString("\n") { placeLine(it!!) }
+            }
+        }
+        if (NO_INFO.containsMatchIn(answer) && citedIds(answer).isEmpty() && retrieved.isNotEmpty()) {
+            val city = retrieved.map { it.city }.distinct().singleOrNull()
+            val where = if (city != null) " in $city" else ""
+            return answer.trimEnd() + "\n\nClosest places I have$where:\n" + retrieved.joinToString("\n") { placeLine(it) }
+        }
+        return answer
+    }
+
     /** The answer without its "[city/slug]" citations, for reading. */
     fun withoutCitations(answer: String): String =
         CITATION.replace(answer, "").replace(Regex(" +([.,;:!?])"), "$1").replace(Regex(" {2,}"), " ").trim()
