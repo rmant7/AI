@@ -3173,6 +3173,19 @@ class AppContainer private constructor(private val context: Context) {
      */
     fun travelGuideSeed(repoId: String): LocalModelSeed = LocalModels.custom(repoId)
 
+    /**
+     * The model the Travel guide answers with right now: a catalog model
+     * whose Travel guide adapter is downloaded and switched on (Gemma 4 E4B
+     * + its travel LoRA), when there is one, else TravelModel ([travelGuideSeed]).
+     */
+    fun travelGuideAnswerSeed(repoId: String): LocalModelSeed =
+        LoraAdapters.travelGuideBase(
+            LocalModels.SEEDS,
+            settings.enabledLoraIds,
+            adapterInstalled = loraStore::isInstalled,
+            baseInstalled = modelStore::isInstalled,
+        ) ?: travelGuideSeed(repoId)
+
     /** Lists the repo under custom chat models (so Models shows and can delete it) and starts the download. */
     fun startTravelGuideDownload(repoId: String) {
         if (repoId !in settings.customChatRepoIds) addCustomModel(repoId, ModelPurpose.CHAT)
@@ -3204,7 +3217,7 @@ class AppContainer private constructor(private val context: Context) {
 
     suspend fun warmTravelGuide(repoId: String, systemPrompt: String): Long? {
         val source = travelGuideSource(repoId, systemPrompt) ?: return null
-        val entry = localRegistry(ModelPurpose.CHAT).find(travelGuideSeed(repoId).id) ?: return null
+        val entry = localRegistry(ModelPurpose.CHAT).find(travelGuideAnswerSeed(repoId).id) ?: return null
         val contextTokens = source.contextTokens
         if (sharedRuntimeManager.isResident(entry.model.id, contextTokens)) return 0L
         val start = System.currentTimeMillis()
@@ -3229,9 +3242,9 @@ class AppContainer private constructor(private val context: Context) {
      * Call off the main thread: building may first free memory.
      */
     fun travelGuideSource(repoId: String, systemPrompt: String): TravelGuideSource? {
-        val seed = travelGuideSeed(repoId)
+        val seed = travelGuideAnswerSeed(repoId)
         if (!modelStore.isInstalled(seed)) return null
-        if (repoId !in settings.customChatRepoIds) addCustomModel(repoId, ModelPurpose.CHAT)
+        if (seed.isCustom && repoId !in settings.customChatRepoIds) addCustomModel(repoId, ModelPurpose.CHAT)
         val entry = localRegistry(ModelPurpose.CHAT).find(seed.id)
             ?.takeIf { it.state == InstallState.INSTALLED }
             ?: return null
@@ -3242,7 +3255,7 @@ class AppContainer private constructor(private val context: Context) {
             binding = entry.model.bindings.first(),
         )
         val contextTokens = effectiveContextTokens()
-        val signature = listOf(seed.id, contextTokens, systemPrompt).joinToString("|")
+        val signature = listOf(seed.id, contextTokens, systemPrompt, activeLoraAdapters(seed.id)).joinToString("|")
         val cached = travelGuideOrchestrator?.takeIf { travelGuideSignature == signature }
         val orchestrator = cached ?: run {
             kotlinx.coroutines.runBlocking { releaseMemoryUnderPressure("travel guide model load", includeLocalModels = false) }

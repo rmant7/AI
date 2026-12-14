@@ -35,7 +35,9 @@ import kotlinx.coroutines.withContext
  * Pristina, Sarajevo): children's attractions from a bundled, verified data
  * set (assets/travel_guide.json), answered by a small model fine-tuned on
  * that data (TravelModel, Qwen3.5-0.8B, ~510 MB, downloaded once from
- * Hugging Face as a custom chat model).
+ * Hugging Face as a custom chat model) -- or, when Gemma 4 E4B and its
+ * travel LoRA adapter are downloaded and the adapter is switched on, by
+ * Gemma with that adapter (see [AppContainer.travelGuideAnswerSeed]).
  *
  * Each question goes the way the model was trained: [TravelRetriever]
  * picks the venue cards for the chosen city, and the model gets
@@ -133,7 +135,8 @@ class TravelGuideActivity : AppCompatActivity() {
     private fun warmUp() {
         val data = data ?: return
         if (askJob?.isActive == true) return
-        if (container.downloads.stateOf(container.travelGuideSeed(data.modelRepo)) != DownloadState.Installed) return
+        val answerSeed = container.travelGuideAnswerSeed(data.modelRepo)
+        if (answerSeed.isCustom && container.downloads.stateOf(answerSeed) != DownloadState.Installed) return
         lifecycleScope.launch(Dispatchers.IO) {
             container.warmTravelGuide(data.modelRepo, data.systemPrompt)?.takeIf { it > 0 }?.let {
                 container.appLog.record("TRAVEL", "model loaded ahead of the question in $it ms")
@@ -156,10 +159,12 @@ class TravelGuideActivity : AppCompatActivity() {
 
     private fun renderModelStatus() {
         val data = data ?: return
-        val seed = container.travelGuideSeed(data.modelRepo)
-        val state = container.downloads.stateOf(seed)
+        val answerSeed = container.travelGuideAnswerSeed(data.modelRepo)
+        // A base model + its travel adapter (see LoraAdapters.travelGuide) is installed by definition.
+        val seed = if (answerSeed.isCustom) answerSeed else null
+        val state = seed?.let { container.downloads.stateOf(it) } ?: DownloadState.Installed
         binding.travelModelStatus.text = when (state) {
-            DownloadState.Installed -> getString(R.string.travel_model_ready, seed.title)
+            DownloadState.Installed -> getString(R.string.travel_model_ready, if (seed == null) "${answerSeed.title} + LoRA" else answerSeed.title)
             is DownloadState.Running -> getString(R.string.travel_model_downloading, (state.progress.fraction * 100).toInt())
             is DownloadState.Resolving -> getString(R.string.travel_model_downloading, 0)
             is DownloadState.Failed -> if (looksOffline(state.message)) {
@@ -187,7 +192,8 @@ class TravelGuideActivity : AppCompatActivity() {
         val city = city ?: return
         val question = binding.travelQuestionInput.text?.toString()?.trim().orEmpty()
         if (question.isEmpty() || askJob?.isActive == true) return
-        if (container.downloads.stateOf(container.travelGuideSeed(data.modelRepo)) != DownloadState.Installed) {
+        val answerSeed = container.travelGuideAnswerSeed(data.modelRepo)
+        if (answerSeed.isCustom && container.downloads.stateOf(answerSeed) != DownloadState.Installed) {
             Toast.makeText(this, R.string.travel_model_missing, Toast.LENGTH_LONG).show()
             return
         }

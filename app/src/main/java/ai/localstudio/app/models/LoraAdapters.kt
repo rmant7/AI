@@ -30,6 +30,13 @@ data class LoraAdapterSeed(
     val approxSizeBytes: Long,
     /** Strength it starts at when switched on (1.0 = as trained). */
     val defaultScale: Float = 1f,
+    /**
+     * Trained on the Travel guide's venue cards and prompt: when it is
+     * downloaded and switched on, and its base model is downloaded, the
+     * Travel guide answers with that base model + this adapter instead of
+     * the small TravelModel.
+     */
+    val travelGuide: Boolean = false,
 )
 
 object LoraAdapters {
@@ -45,10 +52,27 @@ object LoraAdapters {
             repoId = "omarhatem33/TravelModel-Gemma4-E4B-GGUF",
             fileName = "gemma4-e4b-travel-v2-lora-f16.gguf",
             approxSizeBytes = 139_561_600,
+            travelGuide = true,
         ),
     )
 
     fun byId(id: String): LoraAdapterSeed? = SEEDS.firstOrNull { it.id == id }
+
+    /**
+     * The base model the Travel guide should answer with: the first one in
+     * [bases] (catalog order) that is downloaded ([baseInstalled]) and has a
+     * Travel guide adapter switched on and downloaded. Null: use TravelModel.
+     */
+    fun travelGuideBase(
+        bases: List<LocalModelSeed>,
+        enabledIds: Set<String>,
+        adapterInstalled: (LoraAdapterSeed) -> Boolean,
+        baseInstalled: (LocalModelSeed) -> Boolean,
+        seeds: List<LoraAdapterSeed> = SEEDS,
+    ): LocalModelSeed? {
+        val ready = seeds.filter { it.travelGuide && it.id in enabledIds && adapterInstalled(it) }
+        return bases.firstOrNull { base -> baseInstalled(base) && ready.any { base.id in it.baseSeedIds } }
+    }
 
     /** Adapters made for [baseSeedId]. */
     fun forBase(baseSeedId: String, seeds: List<LoraAdapterSeed> = SEEDS): List<LoraAdapterSeed> =

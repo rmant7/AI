@@ -42,4 +42,18 @@ class LoraAdaptersTest {
         }
         assertEquals(LoraAdapters.SEEDS.size, LoraAdapters.SEEDS.map { it.id }.toSet().size)
     }
+
+    @Test
+    fun travelGuideUsesABaseModelOnlyWithItsTravelAdapterOnAndBothDownloaded() {
+        val travelOn = travel.copy(travelGuide = true)
+        val gemma = LocalModels.SEEDS.first { it.id == "gemma-4-e4b-it-q4" }
+        val bases = LocalModels.SEEDS
+        fun pick(enabled: Set<String>, adapter: Boolean = true, base: Boolean = true) =
+            LoraAdapters.travelGuideBase(bases, enabled, { adapter }, { base && it.id == gemma.id }, listOf(travelOn, medical))
+        assertEquals(gemma, pick(setOf("travel")))
+        assertEquals(null, pick(emptySet()))
+        assertEquals(null, pick(setOf("travel"), adapter = false))
+        assertEquals(null, pick(setOf("travel"), base = false))
+        assertEquals(null, pick(setOf("medical")))
+    }
 }
