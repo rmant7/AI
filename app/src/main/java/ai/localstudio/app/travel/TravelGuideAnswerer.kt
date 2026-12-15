@@ -40,7 +40,7 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             }
         }
         val also = retrieved.alsoFor(reply.text)
-        val text = TravelAnswerText.enrich(TravelAnswerText.clean(reply.text), retrieved.venues.map { it.venue }, venuesById::get)
+        val text = TravelAnswerText.enrich(TravelAnswerText.clean(reply.text), retrieved.venues.map { it.venue }, venuesById::get, TravelLanguage.detect(question))
         return Reply(if (also.isEmpty()) text else text.trimEnd() + "\n\n" + also, contextText, TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
     }
 

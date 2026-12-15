@@ -24,6 +24,8 @@ data class TravelVenue(
     val description: String,
     val card: String,
     val fields: List<List<String>>,
+    /** The first sentence of [description] by language code ("en", "ru", ...), for the one-line place lists; see [TravelLanguage]. */
+    val short: Map<String, String> = emptyMap(),
 ) {
     /** "Dehiwala Zoo" out of "[colombo/dehiwala-zoo] Dehiwala Zoo | category: zoo | ...". */
     val name: String get() = card.substringAfter("] ").substringBefore(" | ").trim()

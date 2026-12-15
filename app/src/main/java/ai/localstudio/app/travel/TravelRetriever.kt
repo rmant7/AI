@@ -404,9 +404,9 @@ object TravelAnswerText {
     private val FIRST_SENTENCE = Regex("""^(.+?[a-z0-9)]{2}[.!?])(\s|$)""", RegexOption.DOT_MATCHES_ALL)
 
     /** "• Name: first sentence of its verified description [id]". */
-    fun placeLine(venue: TravelVenue): String {
+    fun placeLine(venue: TravelVenue, lang: String = "en"): String {
         val d = venue.description.trim()
-        val first = (FIRST_SENTENCE.find(d)?.groupValues?.get(1) ?: d).take(220)
+        val first = venue.short[lang] ?: (FIRST_SENTENCE.find(d)?.groupValues?.get(1) ?: d).take(220)
         return if (first.isEmpty()) "• ${venue.name} [${venue.id}]" else "• ${venue.name}: $first [${venue.id}]"
     }
 
@@ -417,19 +417,19 @@ object TravelAnswerText {
      * place ("I don't have verified information...", in any language) gets
      * the retrieved places as the closest alternatives. Only text from the data is added.
      */
-    fun enrich(answer: String, retrieved: List<TravelVenue>, byId: (String) -> TravelVenue?): String {
+    fun enrich(answer: String, retrieved: List<TravelVenue>, byId: (String) -> TravelVenue?, lang: String = "en"): String {
         val list = VERIFIED_LIST.find(answer.trim())
         if (list != null) {
             val venues = citedIds(list.groupValues[2]).map { byId(it) }
             if (venues.isNotEmpty() && venues.all { it != null }) {
-                return list.groupValues[1] + ":\n" + venues.joinToString("\n") { placeLine(it!!) }
+                return list.groupValues[1] + ":\n" + venues.joinToString("\n") { placeLine(it!!, lang) }
             }
         }
         // No venue cited: the asked thing is not in the data, in whatever language the answer says so.
         if (citedIds(answer).isEmpty() && retrieved.isNotEmpty()) {
             val city = retrieved.map { it.city }.distinct().singleOrNull()
-            val where = if (city != null) " in $city" else ""
-            return answer.trimEnd() + "\n\nClosest places I have$where:\n" + retrieved.joinToString("\n") { placeLine(it) }
+            return answer.trimEnd() + "\n\n" + TravelLanguage.closestHeader(lang, city.orEmpty()) + "\n" +
+                retrieved.joinToString("\n") { placeLine(it, lang) }
         }
         return answer
     }
