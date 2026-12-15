@@ -119,6 +119,12 @@
             android:parentActivityName=".ChatActivity" />
 
         <activity
+            android:name=".CityMapActivity"
+            android:exported="false"
+            android:label="@string/menu_city_map"
+            android:parentActivityName=".TravelGuideActivity" />
+
+        <activity
             android:name=".TravelGuideActivity"
             android:exported="false"
             android:label="@string/menu_travel_guide"

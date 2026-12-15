@@ -324,7 +324,17 @@ class TravelGuideActivity : AppCompatActivity() {
     private fun showAnswer(answer: String, contextText: String, data: TravelGuideData) {
         binding.travelAnswer.text = TravelAnswerText.withoutCitations(answer).ifBlank { getString(R.string.travel_empty_answer) }
         val byId = data.venues.associateBy { it.id }
-        TravelAnswerText.citedIds(answer).mapNotNull { byId[it] }.forEach { addPlaceButton(it) }
+        val cited = TravelAnswerText.citedIds(answer).mapNotNull { byId[it] }.distinctBy { it.id }
+        if (cited.size > 1) {
+            binding.travelPlaces.addView(
+                MaterialButton(this).apply {
+                    setText(R.string.travel_show_all_on_map)
+                    isAllCaps = false
+                    setOnClickListener { startActivity(CityMapActivity.intent(this@TravelGuideActivity, cited.first().city, cited.map { it.id })) }
+                },
+            )
+        }
+        cited.forEach { addPlaceButton(it) }
         binding.travelContext.text = contextText
         binding.travelContextToggle.visibility = View.VISIBLE
     }
@@ -338,7 +348,12 @@ class TravelGuideActivity : AppCompatActivity() {
         binding.travelPlaces.addView(button)
     }
 
+    /** The app's own offline map, the place as a red pin; the phone's maps app only when it has no coordinates. */
     private fun openMap(venue: TravelVenue) {
+        if (venue.latLon != null) {
+            startActivity(CityMapActivity.intent(this, venue.city, listOf(venue.id)))
+            return
+        }
         val name = Uri.encode(venue.name)
         val uri = venue.latLon?.let { (lat, lon) -> Uri.parse("geo:$lat,$lon?q=$lat,$lon($name)") }
             ?: Uri.parse("geo:0,0?q=$name, ${Uri.encode(venue.city)}")

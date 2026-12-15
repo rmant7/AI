@@ -1,0 +1,320 @@
+package ai.localstudio.app
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import android.widget.ArrayAdapter
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import ai.localstudio.app.databinding.ActivityCityMapBinding
+import ai.localstudio.app.travel.CityMapPacks
+import ai.localstudio.app.travel.CityMapStyle
+import ai.localstudio.app.travel.TravelGuideAnswerer
+import ai.localstudio.app.travel.TravelGuideData
+import ai.localstudio.app.travel.TravelVenue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+import java.io.File
+
+/**
+ * Offline city map. Draws the city's downloaded pack (map + OpenStreetMap
+ * places, see [CityMapPacks]) with no internet, plus the verified places of
+ * travel_guide.json. Places a Travel guide answer named come in as
+ * [EXTRA_HIGHLIGHT] and are drawn as big red pins; tap any dot for its card.
+ */
+class CityMapActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityCityMapBinding
+    private lateinit var container: AppContainer
+    private var data: TravelGuideData? = null
+    private var map: MapLibreMap? = null
+    private var city: String = ""
+    private var highlight: Set<String> = emptySet()
+    private var placesById: Map<String, TravelVenue> = emptyMap()
+    private var downloading = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        MapLibre.getInstance(this)
+        binding = ActivityCityMapBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        binding.root.applySystemBarInsets(applyImeInset = false)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        setTitle(R.string.menu_city_map)
+        container = AppContainer.get(this)
+
+        val loaded = runCatching { TravelGuideAnswerer.loadData(this) }.getOrNull() ?: run { finish(); return }
+        data = loaded
+        highlight = intent.getStringArrayExtra(EXTRA_HIGHLIGHT)?.toSet().orEmpty()
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        city = intent.getStringExtra(EXTRA_CITY)?.takeIf { it in loaded.cities }
+            ?: prefs.getString(PREF_CITY, null)?.takeIf { it in loaded.cities }
+            ?: loaded.cities.first()
+
+        binding.mapCityInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, loaded.cities))
+        binding.mapCityInput.setText(city, false)
+        binding.mapCityInput.setOnItemClickListener { parent, _, position, _ ->
+            city = parent.getItemAtPosition(position) as String
+            prefs.edit().putString(PREF_CITY, city).apply()
+            highlight = emptySet()
+            binding.mapPlaceCard.visibility = View.GONE
+            showCity(fitCamera = true)
+        }
+        binding.mapDownloadButton.setOnClickListener { onDownloadButton() }
+
+        binding.mapView.onCreate(savedInstanceState)
+        binding.mapView.getMapAsync { m ->
+            map = m
+            m.uiSettings.isAttributionEnabled = false // our own "© OpenStreetMap contributors" line stays on screen
+            m.uiSettings.isLogoEnabled = false
+            m.addOnMapClickListener { point -> onMapTap(m, point) }
+            showCity(fitCamera = true)
+        }
+    }
+
+    /** (Re)draws the map for [city]: its pack if downloaded, then its places on top. */
+    private fun showCity(fitCamera: Boolean) {
+        val m = map ?: return
+        val loaded = data ?: return
+        val installed = CityMapPacks.isInstalled(this, city)
+        renderStatus(installed)
+        val dir = CityMapPacks.dir(this, city)
+        val fonts = File(dir, "fonts").takeIf { installed && File(it, CityMapPacks.FONT).isDirectory }
+        val styleJson = CityMapStyle.json(if (installed) CityMapPacks.mapFile(this, city) else null, fonts)
+        lifecycleScope.launch {
+            val osm = withContext(Dispatchers.IO) {
+                runCatching { CityMapPacks.places(this@CityMapActivity, city) }
+                    .onFailure { container.appLog.record("MAP", "$city places.json: ${it.message}") }
+                    .getOrDefault(emptyList())
+            }
+            val verified = loaded.venues.filter { it.city.equals(city, ignoreCase = true) }
+            placesById = (osm + verified).associateBy { it.id }
+            m.setStyle(Style.Builder().fromJson(styleJson)) { style -> addPlaces(style, verified, osm, fonts != null) }
+            if (fitCamera) fitTo(m, verified, osm)
+        }
+    }
+
+    private fun feature(v: TravelVenue, kind: String): Feature? {
+        val (lat, lon) = v.latLon ?: return null
+        return Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply {
+            addStringProperty("id", v.id)
+            addStringProperty("name", v.name)
+            addStringProperty("kind", kind)
+            addStringProperty("category", v.category)
+        }
+    }
+
+    private fun addPlaces(style: Style, verified: List<TravelVenue>, osm: List<TravelVenue>, labels: Boolean) {
+        val verifiedIds = verified.map { it.id }.toSet()
+        val features = osm.filter { it.id !in verifiedIds && it.id !in highlight }.mapNotNull { feature(it, "osm") } +
+            verified.filter { it.id !in highlight }.mapNotNull { feature(it, "verified") } +
+            (osm + verified).filter { it.id in highlight }.distinctBy { it.id }.mapNotNull { feature(it, "answer") }
+        style.addSource(GeoJsonSource(SOURCE_PLACES, FeatureCollection.fromFeatures(features)))
+        val kind = Expression.get("kind")
+        style.addLayer(
+            CircleLayer(LAYER_OSM, SOURCE_PLACES).withFilter(Expression.eq(kind, "osm")).withProperties(
+                PropertyFactory.circleRadius(Expression.interpolate(Expression.linear(), Expression.zoom(),
+                    Expression.stop(10, 2.0), Expression.stop(16, 5.0))),
+                PropertyFactory.circleColor(Expression.match(Expression.get("category"), Expression.color(Color.parseColor("#7a7a7a")),
+                    Expression.stop("restaurant", Expression.color(Color.parseColor("#e08a3c"))),
+                    Expression.stop("cafe", Expression.color(Color.parseColor("#b5835a"))),
+                    Expression.stop("pharmacy", Expression.color(Color.parseColor("#2e9e6a"))),
+                    Expression.stop("hospital", Expression.color(Color.parseColor("#d9534f"))),
+                    Expression.stop("park_playground", Expression.color(Color.parseColor("#4caf50"))),
+                    Expression.stop("museum", Expression.color(Color.parseColor("#7e57c2"))))),
+                PropertyFactory.circleStrokeColor("#ffffff"),
+                PropertyFactory.circleStrokeWidth(1.0f),
+            ),
+        )
+        style.addLayer(
+            CircleLayer(LAYER_VERIFIED, SOURCE_PLACES).withFilter(Expression.eq(kind, "verified")).withProperties(
+                PropertyFactory.circleRadius(7.0f),
+                PropertyFactory.circleColor("#1e6fd9"),
+                PropertyFactory.circleStrokeColor("#ffffff"),
+                PropertyFactory.circleStrokeWidth(2.0f),
+            ),
+        )
+        style.addLayer(
+            CircleLayer(LAYER_ANSWER, SOURCE_PLACES).withFilter(Expression.eq(kind, "answer")).withProperties(
+                PropertyFactory.circleRadius(11.0f),
+                PropertyFactory.circleColor("#e53935"),
+                PropertyFactory.circleStrokeColor("#ffffff"),
+                PropertyFactory.circleStrokeWidth(3.0f),
+            ),
+        )
+        if (labels) {
+            // Names next to the answer's pins always, and next to the verified places once zoomed in.
+            style.addLayer(
+                SymbolLayer(LAYER_LABELS, SOURCE_PLACES)
+                    .withFilter(Expression.any(Expression.eq(kind, "answer"),
+                        Expression.all(Expression.eq(kind, "verified"), Expression.gte(Expression.zoom(), Expression.literal(13.0)))))
+                    .withProperties(
+                        PropertyFactory.textField(Expression.get("name")),
+                        PropertyFactory.textFont(arrayOf(CityMapPacks.FONT)),
+                        PropertyFactory.textSize(12f),
+                        PropertyFactory.textOffset(arrayOf(0f, 1.3f)),
+                        PropertyFactory.textAnchor("top"),
+                        PropertyFactory.textColor("#202020"),
+                        PropertyFactory.textHaloColor("#ffffff"),
+                        PropertyFactory.textHaloWidth(1.5f),
+                        PropertyFactory.textOptional(true),
+                    ),
+            )
+        }
+    }
+
+    /** The answer's pins when there are any, else the city's verified places, else the whole pack. */
+    private fun fitTo(m: MapLibreMap, verified: List<TravelVenue>, osm: List<TravelVenue>) {
+        val focus = (osm + verified).filter { it.id in highlight }.mapNotNull { it.latLon }
+            .ifEmpty { verified.filter { it.status != "outside_city" }.mapNotNull { it.latLon } }
+            .ifEmpty { osm.mapNotNull { it.latLon } }
+        when {
+            focus.isEmpty() -> Unit
+            focus.size == 1 -> m.cameraPosition = CameraPosition.Builder()
+                .target(LatLng(focus[0].first, focus[0].second)).zoom(15.0).build()
+            else -> {
+                val bounds = LatLngBounds.Builder().apply { focus.forEach { include(LatLng(it.first, it.second)) } }.build()
+                m.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 120))
+                if (m.cameraPosition.zoom > 16) m.moveCamera(CameraUpdateFactory.zoomTo(16.0))
+            }
+        }
+    }
+
+    private fun onMapTap(m: MapLibreMap, point: LatLng): Boolean {
+        val screen = m.projection.toScreenLocation(point)
+        val pad = 24f * resources.displayMetrics.density
+        val box = android.graphics.RectF(screen.x - pad, screen.y - pad, screen.x + pad, screen.y + pad)
+        val hit = m.queryRenderedFeatures(box, LAYER_ANSWER, LAYER_VERIFIED, LAYER_OSM).firstOrNull()
+        val venue = hit?.getStringProperty("id")?.let { placesById[it] }
+        if (venue == null) {
+            binding.mapPlaceCard.visibility = View.GONE
+            return false
+        }
+        binding.mapPlaceTitle.text = venue.name
+        binding.mapPlaceDetails.text = cardDetails(venue)
+        binding.mapPlaceCard.visibility = View.VISIBLE
+        return true
+    }
+
+    /** The card without its id line and without the fields nobody knows. */
+    private fun cardDetails(v: TravelVenue): String =
+        v.card.lineSequence().drop(1)
+            .filterNot { it.endsWith(": UNKNOWN") || it.startsWith("Map: ") || it.startsWith("Not known: ") }
+            .map { if (it == "Status: osm") getString(R.string.map_source_osm) else it }
+            .joinToString("\n")
+
+    private fun renderStatus(installed: Boolean) {
+        binding.mapProgress.visibility = if (downloading) View.VISIBLE else View.GONE
+        binding.mapDownloadButton.isEnabled = !downloading
+        if (downloading) return
+        if (installed) {
+            val mb = CityMapPacks.sizeOnDisk(this, city) / 1_000_000.0
+            val places = runCatching { CityMapPacks.places(this, city).size }.getOrDefault(0)
+            binding.mapStatus.text = getString(R.string.map_status_offline, places, mb)
+            binding.mapDownloadButton.setText(R.string.map_delete)
+        } else {
+            binding.mapStatus.text = getString(R.string.map_status_missing)
+            binding.mapDownloadButton.setText(R.string.map_download)
+        }
+    }
+
+    private fun onDownloadButton() {
+        val target = city
+        if (CityMapPacks.isInstalled(this, target)) {
+            CityMapPacks.delete(this, target)
+            showCity(fitCamera = false)
+            return
+        }
+        NetworkPolicy.confirmIfNeeded(this, container.settings) { startDownload(target) }
+    }
+
+    private fun startDownload(target: String) {
+        downloading = true
+        renderStatus(false)
+        binding.mapProgress.isIndeterminate = true
+        container.appLog.record("MAP", "$target: downloading pack")
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    CityMapPacks.download(applicationContext, target) { done, total ->
+                        binding.mapProgress.post {
+                            binding.mapStatus.text = if (total > 0) getString(R.string.map_downloading_of, done / 1_000_000.0, total / 1_000_000.0)
+                            else getString(R.string.map_downloading, done / 1_000_000.0)
+                            if (total > 0) {
+                                binding.mapProgress.isIndeterminate = false
+                                binding.mapProgress.setProgressCompat((done * 100 / total).toInt(), false)
+                            }
+                        }
+                    }
+                }
+            }
+            downloading = false
+            result.onFailure {
+                container.appLog.record("MAP", "$target: download failed: ${it.javaClass.simpleName}: ${it.message}")
+                renderStatus(false)
+                binding.mapStatus.text = getString(R.string.map_download_failed, it.message ?: it.javaClass.simpleName)
+            }.onSuccess {
+                container.appLog.record("MAP", "$target: pack ready, ${CityMapPacks.sizeOnDisk(applicationContext, target)} bytes")
+                if (target == city) showCity(fitCamera = false) else renderStatus(CityMapPacks.isInstalled(this@CityMapActivity, city))
+            }
+        }
+    }
+
+    override fun onStart() { super.onStart(); binding.mapView.onStart() }
+    override fun onResume() { super.onResume(); binding.mapView.onResume() }
+    override fun onPause() { binding.mapView.onPause(); super.onPause() }
+    override fun onStop() { binding.mapView.onStop(); super.onStop() }
+    override fun onLowMemory() { super.onLowMemory(); binding.mapView.onLowMemory() }
+    override fun onDestroy() { binding.mapView.onDestroy(); super.onDestroy() }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); binding.mapView.onSaveInstanceState(outState) }
+
+    override fun onSupportNavigateUp(): Boolean {
+        finish()
+        return true
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        UtilityMenu.inflate(this, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean =
+        UtilityMenu.handle(this, item.itemId) || super.onOptionsItemSelected(item)
+
+    companion object {
+        const val EXTRA_CITY = "city"
+        const val EXTRA_HIGHLIGHT = "highlight_ids"
+        private const val PREFS = "city_map"
+        private const val PREF_CITY = "city"
+        private const val SOURCE_PLACES = "places"
+        private const val LAYER_OSM = "places-osm"
+        private const val LAYER_VERIFIED = "places-verified"
+        private const val LAYER_ANSWER = "places-answer"
+        private const val LAYER_LABELS = "places-labels-pins"
+
+        fun intent(context: Context, city: String, highlightIds: Collection<String>): Intent =
+            Intent(context, CityMapActivity::class.java)
+                .putExtra(EXTRA_CITY, city)
+                .putExtra(EXTRA_HIGHLIGHT, highlightIds.toTypedArray())
+    }
+}

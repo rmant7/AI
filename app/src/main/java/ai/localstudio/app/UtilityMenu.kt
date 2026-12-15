@@ -65,6 +65,7 @@ object UtilityMenu {
         Entry(9010, R.string.candidates_menu, CandidatesActivity::class.java),
         Entry(9009, R.string.menu_phrasebook, PhrasebookActivity::class.java),
         Entry(9011, R.string.menu_travel_guide, TravelGuideActivity::class.java),
+        Entry(9013, R.string.menu_city_map, CityMapActivity::class.java),
         Entry(9012, R.string.menu_adapters, AdaptersActivity::class.java),
         Entry(9007, R.string.menu_benchmark, BenchmarkActivity::class.java),
     )

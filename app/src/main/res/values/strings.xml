@@ -614,6 +614,16 @@
 
     <!-- Travel guide (TravelGuideActivity). The model answers in English only. -->
     <string name="menu_travel_guide">Travel guide</string>
+    <string name="menu_city_map">Offline map</string>
+    <string name="map_download">Download</string>
+    <string name="map_delete">Delete</string>
+    <string name="map_status_missing">Map not downloaded: download it once, then it works offline</string>
+    <string name="map_status_offline">Offline map · %1$d places · %2$.0f MB</string>
+    <string name="map_downloading">Downloading… %1$.1f MB</string>
+    <string name="map_downloading_of">Downloading… %1$.1f of %2$.1f MB</string>
+    <string name="map_download_failed">Download failed: %1$s</string>
+    <string name="map_source_osm">Source: OpenStreetMap (not checked by hand)</string>
+    <string name="travel_show_all_on_map">🗺 Show all on the map</string>
     <string name="travel_city_hint">City</string>
     <string name="travel_question_hint">Ask about places for kids (in English)</string>
     <string name="travel_question_hint_any">Ask about places for kids, or anything else, in any language</string>

@@ -610,6 +610,16 @@
 
     <!-- Travel guide (TravelGuideActivity). Модель отвечает только по-английски. -->
     <string name="menu_travel_guide">Путеводитель</string>
+    <string name="menu_city_map">Офлайн-карта</string>
+    <string name="map_download">Скачать</string>
+    <string name="map_delete">Удалить</string>
+    <string name="map_status_missing">Карта не скачана: скачайте один раз, дальше она работает без интернета</string>
+    <string name="map_status_offline">Офлайн-карта · мест: %1$d · %2$.0f МБ</string>
+    <string name="map_downloading">Загрузка… %1$.1f МБ</string>
+    <string name="map_downloading_of">Загрузка… %1$.1f из %2$.1f МБ</string>
+    <string name="map_download_failed">Не удалось скачать: %1$s</string>
+    <string name="map_source_osm">Источник: OpenStreetMap (не проверено вручную)</string>
+    <string name="travel_show_all_on_map">🗺 Показать все на карте</string>
     <string name="travel_city_hint">Город</string>
     <string name="travel_question_hint">Вопрос о местах для детей (на английском)</string>
     <string name="travel_question_hint_any">Вопрос о местах для детей или о чём угодно, на любом языке</string>
