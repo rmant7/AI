@@ -615,6 +615,9 @@
     <!-- Travel guide (TravelGuideActivity). The model answers in English only. -->
     <string name="menu_travel_guide">Travel guide</string>
     <string name="menu_city_map">Offline map</string>
+    <string name="map_legend">Big: 🔴 in the answer · 🔵 our verified places. Small (OpenStreetMap): 🟠 food &amp; cafes · 🟢 parks · 🟣 museums · teal pharmacies · dark grey hospitals · grey other</string>
+    <string name="map_not_pinned">Not on the map (no location in our data yet): %1$s</string>
+    <string name="map_inside">On the map: inside %1$s</string>
     <string name="map_download">Download</string>
     <string name="map_delete">Delete</string>
     <string name="map_status_missing">Map not downloaded: download it once, then it works offline</string>

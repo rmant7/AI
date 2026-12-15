@@ -611,6 +611,9 @@
     <!-- Travel guide (TravelGuideActivity). Модель отвечает только по-английски. -->
     <string name="menu_travel_guide">Путеводитель</string>
     <string name="menu_city_map">Офлайн-карта</string>
+    <string name="map_legend">Крупные: 🔴 в ответе · 🔵 наши проверенные места. Мелкие (OpenStreetMap): 🟠 еда и кафе · 🟢 парки · 🟣 музеи · бирюзовые аптеки · тёмно-серые больницы · серые прочее</string>
+    <string name="map_not_pinned">Нет на карте (в наших данных нет координат): %1$s</string>
+    <string name="map_inside">На карте: внутри %1$s</string>
     <string name="map_download">Скачать</string>
     <string name="map_delete">Удалить</string>
     <string name="map_status_missing">Карта не скачана: скачайте один раз, дальше она работает без интернета</string>

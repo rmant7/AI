@@ -1,0 +1,5 @@
+{
+  "_about": "Map-only pin positions for verified places whose card has no coordinates; the place is inside the building named in 'inside'. Not part of the cards the model reads.",
+  "kaunas/dziaugsmoteka": {"lat": 54.89146, "lon": 23.91949, "inside": "Akropolis mall (OpenStreetMap)"},
+  "sarajevo/speedxtreme": {"lat": 43.85539, "lon": 18.40806, "inside": "Sarajevo City Center mall (OpenStreetMap)"}
+}

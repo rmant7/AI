@@ -109,13 +109,36 @@ class CityMapActivity : AppCompatActivity() {
             }
             val verified = loaded.venues.filter { it.city.equals(city, ignoreCase = true) }
             placesById = (osm + verified).associateBy { it.id }
+            // An answer's place we cannot pin (its card has no coordinates): say so instead of leaving it silently off the map.
+            val noPin = verified.filter { it.id in highlight && position(it) == null }.map { it.name }
+            if (noPin.isNotEmpty() && !downloading) {
+                binding.mapStatus.append("\n" + getString(R.string.map_not_pinned, noPin.joinToString(", ")))
+            }
             m.setStyle(Style.Builder().fromJson(styleJson)) { style -> addPlaces(style, verified, osm, fonts != null) }
             if (fitCamera) fitTo(m, verified, osm)
         }
     }
 
+    /**
+     * Where to pin [v]: its card's coordinates, else a map-only position from
+     * assets/map_locations.json (the building it is inside), else null. Those
+     * extra positions never reach the model; they only place the pin.
+     */
+    private fun position(v: TravelVenue): Pair<Double, Double>? =
+        v.latLon ?: extraLocations[v.id]?.let { it.first to it.second }
+
+    private val extraLocations: Map<String, Triple<Double, Double, String>> by lazy {
+        runCatching {
+            val o = org.json.JSONObject(assets.open("map_locations.json").bufferedReader().use { it.readText() })
+            o.keys().asSequence().filter { !it.startsWith("_") }.associateWith { k ->
+                val e = o.getJSONObject(k)
+                Triple(e.getDouble("lat"), e.getDouble("lon"), e.optString("inside"))
+            }
+        }.getOrDefault(emptyMap())
+    }
+
     private fun feature(v: TravelVenue, kind: String): Feature? {
-        val (lat, lon) = v.latLon ?: return null
+        val (lat, lon) = position(v) ?: return null
         return Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply {
             addStringProperty("id", v.id)
             addStringProperty("name", v.name)
@@ -135,11 +158,11 @@ class CityMapActivity : AppCompatActivity() {
             CircleLayer(LAYER_OSM, SOURCE_PLACES).withFilter(Expression.eq(kind, "osm")).withProperties(
                 PropertyFactory.circleRadius(Expression.interpolate(Expression.linear(), Expression.zoom(),
                     Expression.stop(10, 2.0), Expression.stop(16, 5.0))),
-                PropertyFactory.circleColor(Expression.match(Expression.get("category"), Expression.color(Color.parseColor("#7a7a7a")),
+                PropertyFactory.circleColor(Expression.match(Expression.get("category"), Expression.color(Color.parseColor("#9e9e9e")),
                     Expression.stop("restaurant", Expression.color(Color.parseColor("#e08a3c"))),
-                    Expression.stop("cafe", Expression.color(Color.parseColor("#b5835a"))),
-                    Expression.stop("pharmacy", Expression.color(Color.parseColor("#2e9e6a"))),
-                    Expression.stop("hospital", Expression.color(Color.parseColor("#d9534f"))),
+                    Expression.stop("cafe", Expression.color(Color.parseColor("#e08a3c"))),
+                    Expression.stop("pharmacy", Expression.color(Color.parseColor("#00897b"))),
+                    Expression.stop("hospital", Expression.color(Color.parseColor("#455a64"))),
                     Expression.stop("park_playground", Expression.color(Color.parseColor("#4caf50"))),
                     Expression.stop("museum", Expression.color(Color.parseColor("#7e57c2"))))),
                 PropertyFactory.circleStrokeColor("#ffffff"),
@@ -185,9 +208,9 @@ class CityMapActivity : AppCompatActivity() {
 
     /** The answer's pins when there are any, else the city's verified places, else the whole pack. */
     private fun fitTo(m: MapLibreMap, verified: List<TravelVenue>, osm: List<TravelVenue>) {
-        val focus = (osm + verified).filter { it.id in highlight }.mapNotNull { it.latLon }
-            .ifEmpty { verified.filter { it.status != "outside_city" }.mapNotNull { it.latLon } }
-            .ifEmpty { osm.mapNotNull { it.latLon } }
+        val focus = (osm + verified).filter { it.id in highlight }.mapNotNull { position(it) }
+            .ifEmpty { verified.filter { it.status != "outside_city" }.mapNotNull { position(it) } }
+            .ifEmpty { osm.mapNotNull { position(it) } }
         when {
             focus.isEmpty() -> Unit
             focus.size == 1 -> m.cameraPosition = CameraPosition.Builder()
@@ -221,7 +244,8 @@ class CityMapActivity : AppCompatActivity() {
         v.card.lineSequence().drop(1)
             .filterNot { it.endsWith(": UNKNOWN") || it.startsWith("Map: ") || it.startsWith("Not known: ") }
             .map { if (it == "Status: osm") getString(R.string.map_source_osm) else it }
-            .joinToString("\n")
+            .joinToString("\n") +
+            (if (v.latLon == null) extraLocations[v.id]?.let { "\n" + getString(R.string.map_inside, it.third) } ?: "" else "")
 
     private fun renderStatus(installed: Boolean) {
         binding.mapProgress.visibility = if (downloading) View.VISIBLE else View.GONE

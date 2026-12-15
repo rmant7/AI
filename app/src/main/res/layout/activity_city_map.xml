@@ -60,6 +60,14 @@
 
             </LinearLayout>
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/map_legend"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textSize="11sp" />
+
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/mapProgress"
                 android:layout_width="match_parent"
