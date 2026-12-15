@@ -3198,6 +3198,14 @@ class AppContainer private constructor(private val context: Context) {
      * and refuses anything else, so the chat sends it travel questions the
      * Travel guide's way (see ChatActivity.sendTravel).
      */
+    /** Whether the chat's only model is the Travel guide's full model (Gemma) with its travel adapter on. */
+    fun chatUsesTravelAdapter(repoId: String): Boolean {
+        orchestrator()
+        val seed = travelGuideAnswerSeed(repoId)
+        if (seed.isCustom) return false
+        return lastCandidates.isNotEmpty() && lastCandidates.all { it.model.id.startsWith(seed.id) }
+    }
+
     fun chatUsesTravelModel(repoId: String): Boolean {
         orchestrator()
         val id = travelGuideSeed(repoId).id

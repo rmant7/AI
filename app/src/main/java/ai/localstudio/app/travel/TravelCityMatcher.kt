@@ -34,6 +34,13 @@ class TravelCityMatcher(cities: List<String>) {
                 .minByOrNull { it.third }
             if (best != null) return Match(best.first, word)
         }
+        // Other alphabets: "в Каунасе", "في كاوناس", "Πάφο" (case endings and attached prefixes, so a stem anywhere in the word).
+        for (raw in WORD.findAll(text).map { it.value }) {
+            val word = fold(raw)
+            STEMS.firstOrNull { (stem, _) -> word.contains(stem) }?.let { (_, city) ->
+                if (names.any { it.second == city }) return Match(city, raw)
+            }
+        }
         return null
     }
 
@@ -52,6 +59,15 @@ class TravelCityMatcher(cities: List<String>) {
             "colombo" to listOf("kolomba", "colombia"),
             "sarajevo" to listOf("sarajewo"),
         )
+
+        /** City name stems in other alphabets (folded: lower case, no accents). */
+        private val STEMS = listOf(
+            "каунас" to "Kaunas", "ковн" to "Kaunas", "كاوناس" to "Kaunas", "κάουνας" to "Kaunas",
+            "коломбо" to "Colombo", "كولومبو" to "Colombo", "κολόμπο" to "Colombo",
+            "пафос" to "Paphos", "بافوس" to "Paphos", "παφο" to "Paphos",
+            "сараев" to "Sarajevo", "سراييفو" to "Sarajevo", "σαράγεβο" to "Sarajevo",
+            "приштин" to "Pristina", "بريشتينا" to "Pristina", "πρίστινα" to "Pristina",
+        ).map { (stem, city) -> fold(stem) to city }
 
         /** Lower case, accents dropped: "Priština" -> "pristina". */
         fun fold(s: String): String =

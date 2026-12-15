@@ -456,7 +456,11 @@ class ChatActivity : AppCompatActivity() {
         }
 
         if (attachment == NodeValue.Empty && attachedDocuments.isEmpty() && sendTravel(text, history)) return
+        sendChat(text, history, attachedDocuments, attachment)
+    }
 
+    /** An ordinary chat turn (also what a Gemma travel turn falls back to when it is not about places). */
+    private fun sendChat(text: String, history: List<ConversationTurn>, attachedDocuments: List<String>, attachment: NodeValue) {
         generationJob = lifecycleScope.launch {
             // A placeholder bubble appears immediately, then grows in place
             // as chunks arrive — every runtime already streams token by
@@ -1211,7 +1215,9 @@ class ChatActivity : AppCompatActivity() {
      */
     private fun sendTravel(text: String, history: List<ConversationTurn>): Boolean {
         val data = runCatching { ai.localstudio.app.travel.TravelGuideAnswerer.loadData(this) }.getOrNull() ?: return false
-        if (!container.chatUsesTravelModel(data.modelRepo)) return false
+        if (!container.chatUsesTravelModel(data.modelRepo)) {
+            return container.chatUsesTravelAdapter(data.modelRepo) && sendTravelFullModel(text, history, data)
+        }
         val answerer = travelAnswerer ?: ai.localstudio.app.travel.TravelGuideAnswerer(container, data).also { travelAnswerer = it }
         val direct = answerer.cities.find(text)
         val match = direct ?: history.asReversed()
@@ -1246,6 +1252,62 @@ class ChatActivity : AppCompatActivity() {
         }
         val retrieved = answerer.retriever.forPrompt(question, match.city)
         container.appLog.record("TRAVEL_CHAT", "${match.city}: ${question.length} chars, cards ${retrieved.venues.map { it.venue.id }}")
+        runTravelTurn(answerer, retrieved, question, match.city, startedAt)
+        return true
+    }
+
+    /**
+     * The chat's turn when its model is Gemma with the travel adapter on, and
+     * the message (or the conversation) names one of the guide's cities, in
+     * any language: Roman asked "children's attractions in Kaunas" in Russian
+     * in the plain chat and got two places that do not exist, because the
+     * plain chat never looked at the venue data. One short call sorts the
+     * message: about places -> the venue search on its English version, then
+     * the adapter with the cards (answer in the message's language);
+     * anything else -> the ordinary chat turn, with its system prompt and history.
+     */
+    private fun sendTravelFullModel(text: String, history: List<ConversationTurn>, data: ai.localstudio.app.travel.TravelGuideData): Boolean {
+        val answerer = travelAnswerer ?: ai.localstudio.app.travel.TravelGuideAnswerer(container, data).also { travelAnswerer = it }
+        val match = answerer.cities.find(text) ?: history.asReversed()
+            .filter { it.role == Message.ROLE_USER }
+            .firstNotNullOfOrNull { answerer.cities.find(it.text) }
+            ?: return false
+        val startedAt = System.currentTimeMillis()
+        generationJob = lifecycleScope.launch {
+            val route = withContext(Dispatchers.IO) { runCatching { answerer.route(text, match.city) }.getOrNull() }
+            val places = route as? ai.localstudio.app.travel.TravelGuideAnswerer.Route.Places
+            if (places == null || stoppedByUser) {
+                container.appLog.record("TRAVEL_CHAT", "${match.city}: not about places (${route?.javaClass?.simpleName}), ordinary chat turn")
+                if (stoppedByUser) {
+                    stoppedByUser = false
+                    isGenerating = false
+                    setBusy(false)
+                } else {
+                    sendChat(text, history, emptyList(), NodeValue.Empty)
+                }
+                return@launch
+            }
+            val topic = answerer.retriever.offTopic(places.englishQuery, match.city)
+            if (topic != null) {
+                container.appLog.record("TRAVEL_CHAT", "${match.city}: off-topic question ($topic), ordinary chat turn")
+                sendChat(text, history, emptyList(), NodeValue.Empty)
+                return@launch
+            }
+            val retrieved = answerer.retriever.forPrompt(places.englishQuery, match.city)
+            container.appLog.record("TRAVEL_CHAT", "${match.city}: ${text.length} chars, cards ${retrieved.venues.map { it.venue.id }} (full model)")
+            runTravelTurn(answerer, retrieved, text, match.city, startedAt)
+        }
+        return true
+    }
+
+    /** Answers [question] from the [retrieved] venue cards with the travel model, in a new assistant bubble. */
+    private fun runTravelTurn(
+        answerer: ai.localstudio.app.travel.TravelGuideAnswerer,
+        retrieved: ai.localstudio.app.travel.TravelRetriever.Result,
+        question: String,
+        city: String,
+        startedAt: Long,
+    ) {
 
         generationJob = lifecycleScope.launch {
             adapter.add(Message.assistant(body = "…", details = null).copy(timestamp = startedAt))
@@ -1290,7 +1352,7 @@ class ChatActivity : AppCompatActivity() {
                             placeholderIndex,
                             Message.assistant(
                                 body = body,
-                                details = getString(R.string.travel_chat_details, match.city, retrieved.venues.size) +
+                                details = getString(R.string.travel_chat_details, city, retrieved.venues.size) +
                                     " · " + getString(R.string.chat_detail_duration_ms, ms) +
                                     (reply?.timing?.let { " · $it" } ?: ""),
                             ).copy(timestamp = startedAt),
@@ -1308,7 +1370,6 @@ class ChatActivity : AppCompatActivity() {
             binding.messages.scrollToPosition(adapter.itemCount - 1)
             persist()
         }
-        return true
     }
 
     /**
