@@ -41,7 +41,13 @@ object CityMapPacks {
     }
 
     @Serializable
-    private data class PlacesFile(val city: String = "", val attribution: String = "", val venues: List<TravelVenue> = emptyList())
+    private data class PlacesFile(
+        val city: String = "",
+        val attribution: String = "",
+        /** west, south, east, north of the map. */
+        val bbox: List<Double> = emptyList(),
+        val venues: List<TravelVenue> = emptyList(),
+    )
 
     private val json = Json { ignoreUnknownKeys = true }
     private val cachedPlaces = HashMap<String, List<TravelVenue>>()
@@ -54,6 +60,14 @@ object CityMapPacks {
         val file = File(dir(context, city), "places.json")
         if (!file.isFile) return emptyList()
         return json.decodeFromString(PlacesFile.serializer(), file.readText(Charsets.UTF_8)).venues.also { cachedPlaces[key] = it }
+    }
+
+    /** The pack's map area (west, south, east, north), null when the pack is not downloaded. */
+    fun bbox(context: Context, city: String): List<Double>? {
+        val file = File(dir(context, city), "places.json")
+        if (!file.isFile) return null
+        return runCatching { json.decodeFromString(PlacesFile.serializer(), file.readText(Charsets.UTF_8)).bbox }
+            .getOrNull()?.takeIf { it.size == 4 }
     }
 
     /**

@@ -114,6 +114,16 @@ class CityMapActivity : AppCompatActivity() {
             if (noPin.isNotEmpty() && !downloading) {
                 binding.mapStatus.append("\n" + getString(R.string.map_not_pinned, noPin.joinToString(", ")))
             }
+            // Keep the camera on the city: no zooming out to the whole world, no panning far away.
+            val box = withContext(Dispatchers.IO) { CityMapPacks.bbox(this@CityMapActivity, city) }
+            if (box != null) {
+                val pad = 0.25
+                m.setLatLngBoundsForCameraTarget(LatLngBounds.from(box[3] + pad, box[2] + pad, box[1] - pad, box[0] - pad))
+                m.setMinZoomPreference(9.0)
+            } else {
+                m.setLatLngBoundsForCameraTarget(null)
+                m.setMinZoomPreference(0.0)
+            }
             m.setStyle(Style.Builder().fromJson(styleJson)) { style -> addPlaces(style, verified, osm, fonts != null) }
             if (fitCamera) fitTo(m, verified, osm)
         }
@@ -208,13 +218,14 @@ class CityMapActivity : AppCompatActivity() {
 
     /** The answer's pins when there are any, else the city's verified places, else the whole pack. */
     private fun fitTo(m: MapLibreMap, verified: List<TravelVenue>, osm: List<TravelVenue>) {
-        val focus = (osm + verified).filter { it.id in highlight }.mapNotNull { position(it) }
-            .ifEmpty { verified.filter { it.status != "outside_city" }.mapNotNull { position(it) } }
-            .ifEmpty { osm.mapNotNull { position(it) } }
+        val ok = { p: Pair<Double, Double> -> p.first.isFinite() && p.second.isFinite() && !(p.first == 0.0 && p.second == 0.0) }
+        val focus = (osm + verified).filter { it.id in highlight }.mapNotNull { position(it) }.filter(ok)
+            .ifEmpty { verified.filter { it.status != "outside_city" }.mapNotNull { position(it) }.filter(ok) }
+            .ifEmpty { osm.mapNotNull { position(it) }.filter(ok) }
         when {
             focus.isEmpty() -> Unit
             focus.size == 1 -> m.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(focus[0].first, focus[0].second)).zoom(15.0).build()
+                .target(LatLng(focus[0].first, focus[0].second)).zoom(14.0).build()
             else -> {
                 val bounds = LatLngBounds.Builder().apply { focus.forEach { include(LatLng(it.first, it.second)) } }.build()
                 m.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 120))
