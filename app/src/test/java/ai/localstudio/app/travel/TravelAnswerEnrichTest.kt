@@ -78,4 +78,13 @@ class TravelAnswerEnrichTest {
         val one = "You can see bears at Bear Sanctuary [pristina/bear-sanctuary]. It is open daily."
         assertEquals(one, TravelAnswerText.enrich(one, listOf(bears), byId::get))
     }
+
+    @Test
+    fun bareListOfOnePlaceGetsItsLineToo() {
+        val answer = "في بريشتينا، لدي: Bear Sanctuary [pristina/bear-sanctuary]."
+        assertEquals(
+            "في بريشتينا، لدي:\n• Bear Sanctuary: Rescued bears in big enclosures. [pristina/bear-sanctuary]",
+            TravelAnswerText.enrich(answer, listOf(bears), byId::get),
+        )
+    }
 }

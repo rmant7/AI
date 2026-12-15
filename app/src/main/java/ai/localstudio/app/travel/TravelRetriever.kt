@@ -398,8 +398,11 @@ object TravelAnswerText {
         return withoutCitations(text)
     }
 
-    /** "<intro, any language>: Name [id]; Name [id]; ..." and nothing else: a bare list of two or more places. */
-    private val VERIFIED_LIST = Regex("""^([^\n\[\]]{3,200}?):\s*((?:[^\[\]\n:]+?\[[a-z0-9-]+/[a-z0-9-]+\][\s;،,.]*){2,})$""")
+    /**
+     * "<intro, any language>: Name [id]; Name [id]; ..." and nothing else: a bare list of places.
+     * One place counts only when it is just its name ("Opening hours: Daily 08:30 [id]" stays as it is).
+     */
+    private val VERIFIED_LIST = Regex("""^([^\n\[\]]{3,200}?):\s*((?:[^\[\]\n:]+?\[[a-z0-9-]+/[a-z0-9-]+\][\s;،,.]*)+)$""")
     // Two lowercase letters before the stop, so "the old S. Darius..." is not cut at the initial.
     private val FIRST_SENTENCE = Regex("""^(.+?[a-z0-9)]{2}[.!?])(\s|$)""", RegexOption.DOT_MATCHES_ALL)
 
@@ -421,7 +424,10 @@ object TravelAnswerText {
         val list = VERIFIED_LIST.find(answer.trim())
         if (list != null) {
             val venues = citedIds(list.groupValues[2]).map { byId(it) }
-            if (venues.isNotEmpty() && venues.all { it != null }) {
+            val bareName = venues.size == 1 && venues[0] != null &&
+                CITATION.replace(list.groupValues[2], "").trim(' ', '.', ';', ',').lowercase() in
+                setOf(venues[0]!!.name.lowercase(), venues[0]!!.name.substringBefore(" (").lowercase())
+            if (venues.isNotEmpty() && venues.all { it != null } && (venues.size >= 2 || bareName)) {
                 return list.groupValues[1] + ":\n" + venues.joinToString("\n") { placeLine(it!!, lang) }
             }
         }
