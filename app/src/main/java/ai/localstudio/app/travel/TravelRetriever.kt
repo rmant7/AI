@@ -436,5 +436,23 @@ object TravelAnswerText {
 
     /** The answer without its "[city/slug]" citations, for reading. */
     fun withoutCitations(answer: String): String =
-        CITATION.replace(answer, "").replace(Regex(" +([.,;:!?])"), "$1").replace(Regex(" {2,}"), " ").trim()
+        tidy(CITATION.replace(answer, "").replace(Regex(" +([.,;:!?])"), "$1").replace(Regex(" {2,}"), " ").trim())
+
+    private val AS_OF = Regex("""\s*\(as of ([0-9]{4}-[0-9]{2}(?:-[0-9]{2})?)\)""")
+    private val BULLET = Regex("""(?m)^\s*[*-]\s+""")
+
+    /**
+     * Plain text for a TextView: "**bold**" markers dropped, "* item" lines as "• item",
+     * and a price date repeated after every price ("17.7 USD (as of 2026-12); 8.85 USD (as of 2026-12)")
+     * said once at the end instead.
+     */
+    fun tidy(text: String): String {
+        var out = BULLET.replace(text.replace("**", ""), "• ")
+        val dates = AS_OF.findAll(out).map { it.groupValues[1] }.toList()
+        if (dates.size >= 2 && dates.distinct().size == 1) {
+            out = AS_OF.replace(out, "")
+            out = out.trimEnd() + "\n(prices as of ${dates[0]})"
+        }
+        return out
+    }
 }
