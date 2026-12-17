@@ -135,6 +135,10 @@ android {
             // Every native module (app, whisper, the four CPU-variant builds)
             // ships its own copy from the same NDK.
             pickFirsts += "**/libc++_shared.so"
+            // Native libraries compressed inside the APK (unpacked once at install). The map library
+            // alone is 11 MB raw; compressed, all libraries go from ~36 MB to ~14 MB, and the APK from
+            // ~57 MB to ~35 MB, smaller than before the map was added.
+            useLegacyPackaging = true
         }
     }
 
