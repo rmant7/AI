@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import ai.localstudio.app.databinding.ActivityCityMapBinding
 import ai.localstudio.app.travel.CityMapPacks
 import ai.localstudio.app.travel.CityMapStyle
+import ai.localstudio.app.travel.CityMapWorld
 import ai.localstudio.app.travel.TravelGuideAnswerer
 import ai.localstudio.app.travel.TravelGuideData
 import ai.localstudio.app.travel.TravelVenue
@@ -107,7 +108,11 @@ class CityMapActivity : AppCompatActivity() {
         renderStatus(installed)
         val dir = CityMapPacks.dir(this, city)
         val fonts = File(dir, "fonts").takeIf { installed && File(it, CityMapPacks.FONT).isDirectory }
-        val styleJson = CityMapStyle.json(if (installed) CityMapPacks.mapFile(this, city) else null, fonts)
+        val world = CityMapWorld.dir(this)
+        val styleJson = CityMapStyle.json(
+            if (installed) CityMapPacks.mapFile(this, city) else null, fonts,
+            world = world?.let { File(it, "world.pmtiles") }, worldFonts = world?.let { File(it, "fonts") },
+        )
         lifecycleScope.launch {
             val osm = withContext(Dispatchers.IO) {
                 runCatching { CityMapPacks.places(this@CityMapActivity, city) }
