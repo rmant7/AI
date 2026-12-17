@@ -621,6 +621,7 @@
     <string name="map_downloading">Загрузка… %1$.1f МБ</string>
     <string name="map_downloading_of">Загрузка… %1$.1f из %2$.1f МБ</string>
     <string name="map_download_failed">Не удалось скачать: %1$s</string>
+    <string name="map_waiting_network">Нет интернета: загрузка продолжится сама, когда он появится (уже %1$.1f МБ)</string>
     <string name="map_source_osm">Источник: OpenStreetMap (не проверено вручную)</string>
     <string name="travel_show_all_on_map">🗺 Показать все на карте</string>
     <string name="travel_city_hint">Город</string>

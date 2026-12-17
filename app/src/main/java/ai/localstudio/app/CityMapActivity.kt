@@ -9,7 +9,9 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import ai.localstudio.app.databinding.ActivityCityMapBinding
 import ai.localstudio.app.travel.CityMapPacks
 import ai.localstudio.app.travel.CityMapStyle
@@ -51,7 +53,8 @@ class CityMapActivity : AppCompatActivity() {
     private var city: String = ""
     private var highlight: Set<String> = emptySet()
     private var placesById: Map<String, TravelVenue> = emptyMap()
-    private var downloading = false
+    /** The current city's download is running (it lives in [CityMapPacks.jobs], not in this screen). */
+    private val downloading: Boolean get() = CityMapPacks.jobs.value[CityMapPacks.slug(city)]?.running == true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +82,7 @@ class CityMapActivity : AppCompatActivity() {
             highlight = emptySet()
             binding.mapPlaceCard.visibility = View.GONE
             showCity(fitCamera = true)
+            renderJob(CityMapPacks.jobs.value)
         }
         binding.mapDownloadButton.setOnClickListener { onDownloadButton() }
 
@@ -89,6 +93,9 @@ class CityMapActivity : AppCompatActivity() {
             m.uiSettings.isLogoEnabled = false
             m.addOnMapClickListener { point -> onMapTap(m, point) }
             showCity(fitCamera = true)
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { CityMapPacks.jobs.collect { renderJob(it) } }
         }
     }
 
@@ -284,33 +291,38 @@ class CityMapActivity : AppCompatActivity() {
     }
 
     private fun startDownload(target: String) {
-        downloading = true
-        renderStatus(false)
-        binding.mapProgress.isIndeterminate = true
         container.appLog.record("MAP", "$target: downloading pack")
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    CityMapPacks.download(applicationContext, target) { done, total ->
-                        binding.mapProgress.post {
-                            binding.mapStatus.text = if (total > 0) getString(R.string.map_downloading_of, done / 1_000_000.0, total / 1_000_000.0)
-                            else getString(R.string.map_downloading, done / 1_000_000.0)
-                            if (total > 0) {
-                                binding.mapProgress.isIndeterminate = false
-                                binding.mapProgress.setProgressCompat((done * 100 / total).toInt(), false)
-                            }
-                        }
-                    }
-                }
+        CityMapPacks.start(applicationContext, target) { container.appLog.record("MAP", it) }
+    }
+
+    /** Shows the current city's download as it goes; called whenever [CityMapPacks.jobs] changes. */
+    private fun renderJob(jobs: Map<String, CityMapPacks.Job>) {
+        val job = jobs[CityMapPacks.slug(city)] ?: return
+        when {
+            job.finished -> {
+                if (map == null) return // the map's own first draw will show the new pack
+                CityMapPacks.forget(city)
+                showCity(fitCamera = false)
             }
-            downloading = false
-            result.onFailure {
-                container.appLog.record("MAP", "$target: download failed: ${it.javaClass.simpleName}: ${it.message}")
+            job.error != null -> {
+                CityMapPacks.forget(city)
                 renderStatus(false)
-                binding.mapStatus.text = getString(R.string.map_download_failed, it.message ?: it.javaClass.simpleName)
-            }.onSuccess {
-                container.appLog.record("MAP", "$target: pack ready, ${CityMapPacks.sizeOnDisk(applicationContext, target)} bytes")
-                if (target == city) showCity(fitCamera = false) else renderStatus(CityMapPacks.isInstalled(this@CityMapActivity, city))
+                binding.mapStatus.text = getString(R.string.map_download_failed, job.error)
+            }
+            else -> {
+                renderStatus(false)
+                val mb = job.done / 1_000_000.0
+                binding.mapStatus.text = when {
+                    job.waiting -> getString(R.string.map_waiting_network, mb)
+                    job.total > 0 -> getString(R.string.map_downloading_of, mb, job.total / 1_000_000.0)
+                    else -> getString(R.string.map_downloading, mb)
+                }
+                if (job.total > 0 && !job.waiting) {
+                    binding.mapProgress.isIndeterminate = false
+                    binding.mapProgress.setProgressCompat((job.done * 100 / job.total).toInt(), false)
+                } else {
+                    binding.mapProgress.isIndeterminate = true
+                }
             }
         }
     }

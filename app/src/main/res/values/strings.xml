@@ -625,6 +625,7 @@
     <string name="map_downloading">Downloading… %1$.1f MB</string>
     <string name="map_downloading_of">Downloading… %1$.1f of %2$.1f MB</string>
     <string name="map_download_failed">Download failed: %1$s</string>
+    <string name="map_waiting_network">No internet: the download goes on by itself when it is back (%1$.1f MB so far)</string>
     <string name="map_source_osm">Source: OpenStreetMap (not checked by hand)</string>
     <string name="travel_show_all_on_map">🗺 Show all on the map</string>
     <string name="travel_city_hint">City</string>

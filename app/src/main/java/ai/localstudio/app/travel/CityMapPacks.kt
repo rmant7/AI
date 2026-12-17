@@ -1,6 +1,14 @@
 package ai.localstudio.app.travel
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -70,6 +78,67 @@ object CityMapPacks {
             .getOrNull()?.takeIf { it.size == 4 }
     }
 
+    /** One city's download as the map screen shows it. */
+    data class Job(
+        val city: String,
+        val done: Long = 0,
+        val total: Long = -1,
+        /** No internet right now: it goes on by itself when the connection is back. */
+        val waiting: Boolean = false,
+        val error: String? = null,
+        val finished: Boolean = false,
+    ) {
+        val running: Boolean get() = !finished && error == null
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _jobs = MutableStateFlow<Map<String, Job>>(emptyMap())
+
+    /**
+     * Downloads in progress or just ended, by slug. They run on their own, not
+     * tied to the screen, so leaving the map screen and coming back shows the
+     * same download instead of starting a second one into the same file.
+     */
+    val jobs: StateFlow<Map<String, Job>> = _jobs
+
+    private fun update(key: String, change: (Job) -> Job) {
+        synchronized(_jobs) {
+            val now = _jobs.value[key] ?: return
+            _jobs.value = _jobs.value + (key to change(now))
+        }
+    }
+
+    /** Starts [city]'s download unless it is already running. [log] gets one line when it ends. */
+    fun start(context: Context, city: String, log: (String) -> Unit) {
+        val app = context.applicationContext
+        val key = slug(city)
+        synchronized(_jobs) {
+            if (_jobs.value[key]?.running == true) return
+            _jobs.value = _jobs.value + (key to Job(city))
+        }
+        scope.launch {
+            runCatching {
+                download(app, city, onWaiting = { w -> update(key) { it.copy(waiting = w) } }) { done, total ->
+                    update(key) { it.copy(done = done, total = total, waiting = false) }
+                }
+            }.onSuccess {
+                log("$city: pack ready, ${sizeOnDisk(app, city)} bytes")
+                update(key) { it.copy(finished = true, waiting = false) }
+            }.onFailure { e ->
+                log("$city: download failed: ${e.javaClass.simpleName}: ${e.message}")
+                update(key) { it.copy(error = e.message ?: e.javaClass.simpleName, waiting = false) }
+            }
+        }
+    }
+
+    /** Drops an ended download from [jobs] once the screen has shown it. */
+    fun forget(city: String) {
+        synchronized(_jobs) {
+            val key = slug(city)
+            if (_jobs.value[key]?.running == false) _jobs.value = _jobs.value - key
+        }
+    }
+
     /**
      * Downloads and unpacks [city]'s pack (blocking: call off the main thread).
      * [onProgress] gets bytes done and the total (-1 when the server does not say).
@@ -77,15 +146,17 @@ object CityMapPacks {
      * The zip is first saved to `<slug>.zip.part`. When the connection drops
      * (a VPN or a mobile network switching, "connection abort", a timeout) it
      * waits a little and goes on from the byte it reached, like the model
-     * downloads do; a later tap on Download also goes on from there. Only a
+     * downloads do. With no internet at all it waits for the connection to
+     * come back ([onWaiting] true meanwhile), up to 15 minutes, and goes on
+     * at once. A later tap on Download also goes on from there. Only a
      * whole zip is unpacked, into a temporary folder first, so a broken
      * download never leaves half a pack.
      */
-    fun download(context: Context, city: String, onProgress: (Long, Long) -> Unit) {
+    fun download(context: Context, city: String, onWaiting: (Boolean) -> Unit = {}, onProgress: (Long, Long) -> Unit) {
         val target = dir(context, city)
         target.parentFile?.mkdirs()
         val zip = File(target.parentFile, "${target.name}.zip.part")
-        fetch(BASE_URL + slug(city) + ".zip", zip, onProgress)
+        fetch(context, BASE_URL + slug(city) + ".zip", zip, onWaiting, onProgress)
         val tmp = File(target.parentFile, "${target.name}.part")
         tmp.deleteRecursively()
         tmp.mkdirs()
@@ -109,29 +180,42 @@ object CityMapPacks {
     }
 
     private const val ATTEMPTS = 8
+    private const val OFFLINE_WAIT_MS = 15 * 60_000L
 
-    /** Saves [url] into [file], resuming from [file]'s length, retrying dropped connections. */
-    private fun fetch(url: String, file: File, onProgress: (Long, Long) -> Unit) {
+    private fun online(context: Context): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /**
+     * Saves [url] into [file], resuming from [file]'s length. A dropped
+     * connection is tried again; with no internet at all it waits for it to
+     * come back instead of using up its tries.
+     */
+    private fun fetch(context: Context, url: String, file: File, onWaiting: (Boolean) -> Unit, onProgress: (Long, Long) -> Unit) {
         var lastError: Exception? = null
         var attempt = 0
-        while (attempt < ATTEMPTS) {
+        while (true) {
             val before = file.length()
             try {
                 if (fetchOnce(url, file, onProgress)) return
             } catch (e: java.io.IOException) {
                 lastError = e
             }
-            // Bytes arrived: the network works, so this does not use up an attempt.
-            if (file.length() <= before) attempt++
-            if (Thread.currentThread().isInterrupted) break
-            try {
-                Thread.sleep(minOf(2_000L * (1L shl minOf(attempt, 4)), 30_000L))
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                break
+            if (!online(context)) {
+                onWaiting(true)
+                val deadline = System.currentTimeMillis() + OFFLINE_WAIT_MS
+                while (!online(context) && System.currentTimeMillis() < deadline) Thread.sleep(1_000)
+                onWaiting(false)
+                if (!online(context)) throw java.io.IOException("no internet connection for 15 minutes")
+                continue
             }
+            // Bytes arrived: the network works, so this does not use up a try.
+            if (file.length() > before) attempt = 0 else attempt++
+            if (attempt >= ATTEMPTS) throw lastError ?: java.io.IOException("download did not finish")
+            Thread.sleep(minOf(1_000L * (1L shl minOf(attempt, 5)), 30_000L))
         }
-        throw lastError ?: java.io.IOException("download did not finish")
     }
 
     /** One request. True when [file] now holds the whole zip; an IOException when the connection broke. */
@@ -144,7 +228,7 @@ object CityMapPacks {
         try {
             while (true) {
                 conn.connectTimeout = 30_000
-                conn.readTimeout = 60_000
+                conn.readTimeout = 20_000
                 conn.instanceFollowRedirects = false
                 conn.setRequestProperty("User-Agent", "LocalAiStudio/0.1 (Android)")
                 conn.setRequestProperty("Accept-Encoding", "identity")
