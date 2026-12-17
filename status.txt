@@ -1,0 +1,19 @@
+run: 545
+sha: 3f0ae42cc0adc1cc74585cb51d7e8405336325a4
+job status: success
+---
+BUILD SUCCESSFUL in 36s
+BUILD SUCCESSFUL in 9m 9s
+BUILD SUCCESSFUL in 29s
+--- unit tests per module (from JUnit XML; a module with 0 ran nothing) ---
+app: 54 tests, 0 failures, 0 errors, 0 skipped
+commercial-memory: 27 tests, 0 failures, 0 errors, 0 skipped
+core: 285 tests, 0 failures, 0 errors, 0 skipped
+core-chat: 22 tests, 0 failures, 0 errors, 0 skipped
+llama-runtime: 14 tests, 0 failures, 0 errors, 0 skipped
+local-ai-sdk: 12 tests, 0 failures, 0 errors, 0 skipped
+model-core: 70 tests, 0 failures, 0 errors, 0 skipped
+model-install: 116 tests, 0 failures, 0 errors, 0 skipped
+openai: 39 tests, 0 failures, 0 errors, 0 skipped
+--- script/config errors (build.gradle.kts syntax, unresolved DSL, etc.) ---
+none
