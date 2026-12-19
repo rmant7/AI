@@ -121,8 +121,18 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
+                    android:autoLink="web|phone|email"
+                    android:linksClickable="true"
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textIsSelectable="true" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/mapPlaceAsk"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/map_ask_place" />
 
             </LinearLayout>
         </ScrollView>

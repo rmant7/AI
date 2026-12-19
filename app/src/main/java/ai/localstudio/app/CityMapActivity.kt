@@ -236,6 +236,8 @@ class CityMapActivity : AppCompatActivity() {
             .ifEmpty { osm.mapNotNull { position(it) }.filter(ok) }
         when {
             focus.isEmpty() -> Unit
+            !CityMapPacks.isInstalled(this, city) && highlight.isEmpty() -> m.cameraPosition = CameraPosition.Builder()
+                .target(LatLng(focus.map { it.first }.average(), focus.map { it.second }.average())).zoom(NO_PACK_ZOOM).build()
             focus.size == 1 -> m.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(focus[0].first, focus[0].second)).zoom(14.0).build()
             else -> {
@@ -258,17 +260,26 @@ class CityMapActivity : AppCompatActivity() {
         }
         binding.mapPlaceTitle.text = venue.name
         binding.mapPlaceDetails.text = cardDetails(venue)
+        binding.mapPlaceAsk.setOnClickListener {
+            startActivity(TravelGuideActivity.askAbout(this, city, venue.id))
+        }
         binding.mapPlaceCard.visibility = View.VISIBLE
         return true
     }
 
     /** The card without its id line and without the fields nobody knows. */
-    private fun cardDetails(v: TravelVenue): String =
-        v.card.lineSequence().drop(1)
+    private fun cardDetails(v: TravelVenue): String {
+        // "Status: osm" + "Source: OpenStreetMap, data as of 19 Dec 2026" (older packs: "Source: OpenStreetMap (2026-12-15)") -> one line.
+        val osmDate = v.card.lineSequence().firstOrNull { it.startsWith("Source: OpenStreetMap") }
+            ?.let { OSM_DATE.find(it)?.groupValues?.get(1) }
+        val lines = v.card.lineSequence().drop(1)
             .filterNot { it.endsWith(": UNKNOWN") || it.startsWith("Map: ") || it.startsWith("Not known: ") }
-            .map { if (it == "Status: osm") getString(R.string.map_source_osm) else it }
-            .joinToString("\n") +
+            .filterNot { it == "Status: osm" || (v.status == "osm" && it.startsWith("Source: OpenStreetMap")) }
+            .toMutableList()
+        if (v.status == "osm") lines += getString(R.string.map_source_osm, osmDate ?: "?")
+        return lines.joinToString("\n") +
             (if (v.latLon == null) extraLocations[v.id]?.let { "\n" + getString(R.string.map_inside, it.third) } ?: "" else "")
+    }
 
     private fun renderStatus(installed: Boolean) {
         binding.mapProgress.visibility = if (downloading) View.VISIBLE else View.GONE
@@ -280,7 +291,7 @@ class CityMapActivity : AppCompatActivity() {
             binding.mapStatus.text = getString(R.string.map_status_offline, places, mb)
             binding.mapDownloadButton.setText(R.string.map_delete)
         } else {
-            binding.mapStatus.text = getString(R.string.map_status_missing)
+            binding.mapStatus.text = getString(R.string.map_status_missing, city)
             binding.mapDownloadButton.setText(R.string.map_download)
         }
     }
@@ -307,7 +318,7 @@ class CityMapActivity : AppCompatActivity() {
             job.finished -> {
                 if (map == null) return // the map's own first draw will show the new pack
                 CityMapPacks.forget(city)
-                showCity(fitCamera = false)
+                showCity(fitCamera = true)
             }
             job.error != null -> {
                 CityMapPacks.forget(city)
@@ -363,6 +374,9 @@ class CityMapActivity : AppCompatActivity() {
         private const val LAYER_VERIFIED = "places-verified"
         private const val LAYER_ANSWER = "places-answer"
         private const val LAYER_LABELS = "places-labels-pins"
+        private val OSM_DATE = Regex("""(?:data as of |\()([^)]+?)\)?$""")
+        /** Without the city's pack only the app's plain world map is there: show the country around the city, not an empty street-level view. */
+        private const val NO_PACK_ZOOM = 6.0
 
         fun intent(context: Context, city: String, highlightIds: Collection<String>): Intent =
             Intent(context, CityMapActivity::class.java)

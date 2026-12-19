@@ -1,6 +1,7 @@
 package ai.localstudio.app
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -16,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import ai.localstudio.app.databinding.ActivityTravelGuideBinding
 import ai.localstudio.app.llama.GenerationKeepAliveService
 import ai.localstudio.app.models.DownloadState
+import ai.localstudio.app.travel.CityMapPacks
 import ai.localstudio.app.travel.TravelAnswerText
 import ai.localstudio.app.travel.TravelGuideAnswerer
 import ai.localstudio.app.travel.TravelGuideData
@@ -55,6 +57,9 @@ class TravelGuideActivity : AppCompatActivity() {
     private var answerer: TravelGuideAnswerer? = null
     private var city: String? = null
     private var askJob: Job? = null
+    /** "Ask about this place" from the map: questions go to this one place's card until the chip is closed. */
+    private var pinned: TravelVenue? = null
+    private var pinChip: Chip? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +90,7 @@ class TravelGuideActivity : AppCompatActivity() {
         binding.travelCityInput.setOnItemClickListener { parent, _, position, _ ->
             city = parent.getItemAtPosition(position) as String
             prefs.edit().putString(PREF_CITY, city).apply()
+            unpin()
         }
 
         resources.getStringArray(R.array.travel_examples).forEach { example ->
@@ -113,7 +119,86 @@ class TravelGuideActivity : AppCompatActivity() {
         }
 
         lifecycleScope.launch { container.downloads.state.collect { renderModelStatus() } }
+
+        // Opened from a place on the offline map: that city, that place, asked at once.
+        val askCity = intent.getStringExtra(EXTRA_CITY)?.takeIf { it in loaded.cities }
+        val askId = intent.getStringExtra(EXTRA_PLACE_ID)
+        if (askCity != null && askId != null) {
+            city = askCity
+            binding.travelCityInput.setText(askCity, false)
+            val venue = loaded.venues.firstOrNull { it.id == askId }
+                ?: runCatching { CityMapPacks.places(this, askCity) }.getOrDefault(emptyList()).firstOrNull { it.id == askId }
+            if (venue != null) {
+                pin(venue)
+                binding.travelQuestionInput.setText(getString(R.string.travel_ask_place_question, venue.name))
+                binding.root.post { ask() }
+            }
+        }
     }
+
+    private fun pin(venue: TravelVenue) {
+        unpin()
+        pinned = venue
+        pinChip = Chip(this).apply {
+            text = getString(R.string.travel_asking_about, venue.name)
+            setOnClickListener { unpin() }
+        }.also { binding.travelExamples.addView(it, 0) }
+    }
+
+    private fun unpin() {
+        pinned = null
+        pinChip?.let { binding.travelExamples.removeView(it) }
+        pinChip = null
+    }
+
+    /** One place's card as the whole context: the model answers about that place only. */
+    private fun askPinned(answerer: TravelGuideAnswerer, venue: TravelVenue, question: String) {
+        binding.travelAnswer.text = "…"
+        binding.travelPlaces.removeAllViews()
+        setBusy(true)
+        container.appLog.record("TRAVEL", "${venue.city}: ${question.length} chars, asked about ${venue.id}")
+        val retrieved = TravelRetriever.Result(listOf(TravelRetriever.Hit(venue, 0.0)), emptyList())
+        val app = applicationContext
+        askJob = lifecycleScope.launch {
+            GenerationKeepAliveService.begin(app)
+            val startedAt = System.currentTimeMillis()
+            try {
+                val reply = withContext(Dispatchers.IO) {
+                    answerer.answer(retrieved, question) { partial ->
+                        if (partial.isNotBlank()) runOnUiThread { if (askJob?.isActive == true) binding.travelAnswer.text = partial }
+                    } ?: throw IllegalStateException(getString(R.string.travel_model_missing))
+                }
+                val text = TravelAnswerText.withoutCitations(TravelAnswerText.clean(reply.raw)).ifBlank { getString(R.string.travel_empty_answer) }
+                // Whatever the model left out, the card's own facts follow, word for word: nothing made up.
+                val facts = placeFacts(venue).filterNot { text.contains(it.substringAfter(": ").trim()) }
+                binding.travelAnswer.text = if (facts.isEmpty()) text else text.trimEnd() + "\n\n" + getString(R.string.travel_place_facts) + "\n" + facts.joinToString("\n")
+                binding.travelContext.text = reply.contextText
+                if (venue.latLon != null) addPlaceButton(venue)
+                val ms = System.currentTimeMillis() - startedAt
+                container.appLog.record("TRAVEL", "done in $ms ms, ${reply.raw.length} chars back; ${reply.timing}")
+                binding.travelModelStatus.text = getString(R.string.travel_answer_timing, ms / 1000.0, reply.timing ?: "")
+            } catch (e: OperationTimeoutException) {
+                binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, e.limitMs / 1000)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                binding.travelAnswer.text = getString(R.string.chat_compare_timeout_error, TravelGuideAnswerer.GENERATION_TIMEOUT_MS / 1000)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                container.appLog.record("TRAVEL", "FAILED: ${e.javaClass.simpleName}: ${e.message}")
+                binding.travelAnswer.text = getString(R.string.chat_compare_generic_error, e.message ?: e.toString())
+            } finally {
+                GenerationKeepAliveService.end(app)
+                setBusy(false)
+            }
+        }
+    }
+
+    /** The card's known facts (no header, About, unknowns, coordinates or bookkeeping lines). */
+    private fun placeFacts(v: TravelVenue): List<String> =
+        v.card.lineSequence().drop(1).filterNot {
+            it.endsWith(": UNKNOWN") || it.startsWith("About: ") || it.startsWith("Map: ") || it.startsWith("Not known: ") ||
+                it.startsWith("Status: ") || it.startsWith("Indoor: ") || it.startsWith("Area: ")
+        }.toList()
 
     override fun onResume() {
         super.onResume()
@@ -199,6 +284,7 @@ class TravelGuideActivity : AppCompatActivity() {
             return
         }
         hideKeyboard()
+        pinned?.let { askPinned(answerer, it, question); return }
 
         binding.travelPlaces.removeAllViews()
         // Gemma + its travel adapter reads any language and anything, so only greetings get the fixed note.
@@ -374,7 +460,13 @@ class TravelGuideActivity : AppCompatActivity() {
         currentFocus?.let { imm?.hideSoftInputFromWindow(it.windowToken, 0) }
     }
 
-    private companion object {
-        const val PREF_CITY = "travel_city"
+    companion object {
+        private const val PREF_CITY = "travel_city"
+        private const val EXTRA_CITY = "ask_city"
+        private const val EXTRA_PLACE_ID = "ask_place_id"
+
+        /** Opens the guide asking about one place (a verified one or one from the city's OpenStreetMap pack). */
+        fun askAbout(context: Context, city: String, placeId: String): Intent =
+            Intent(context, TravelGuideActivity::class.java).putExtra(EXTRA_CITY, city).putExtra(EXTRA_PLACE_ID, placeId)
     }
 }
