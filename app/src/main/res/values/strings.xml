@@ -620,7 +620,7 @@
     <string name="map_inside">On the map: inside %1$s</string>
     <string name="map_download">Download</string>
     <string name="map_delete">Delete</string>
-    <string name="map_status_missing">Only a simple world map so far. Tap Download for %1$s's streets and places (once; then it works offline).</string>
+    <string name="map_status_missing">Only a simple world map so far. Tap Download for %1$s\'s streets and places (once; then it works offline).</string>
     <string name="map_status_offline">Offline map · %1$d places · %2$.0f MB</string>
     <string name="map_downloading">Downloading… %1$.1f MB</string>
     <string name="map_downloading_of">Downloading… %1$.1f of %2$.1f MB</string>
