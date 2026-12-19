@@ -236,8 +236,9 @@ class CityMapActivity : AppCompatActivity() {
             .ifEmpty { osm.mapNotNull { position(it) }.filter(ok) }
         when {
             focus.isEmpty() -> Unit
-            !CityMapPacks.isInstalled(this, city) && highlight.isEmpty() -> m.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(focus.map { it.first }.average(), focus.map { it.second }.average())).zoom(NO_PACK_ZOOM).build()
+            !CityMapPacks.isInstalled(this, city) && highlight.isEmpty() -> m.moveCamera(
+                CameraUpdateFactory.newLatLngZoom(LatLng(focus.map { it.first }.average(), focus.map { it.second }.average()), NO_PACK_ZOOM),
+            )
             focus.size == 1 -> m.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(focus[0].first, focus[0].second)).zoom(14.0).build()
             else -> {
@@ -300,7 +301,7 @@ class CityMapActivity : AppCompatActivity() {
         val target = city
         if (CityMapPacks.isInstalled(this, target)) {
             CityMapPacks.delete(this, target)
-            showCity(fitCamera = false)
+            showCity(fitCamera = true) // back out to the country view: the streets are gone
             return
         }
         NetworkPolicy.confirmIfNeeded(this, container.settings) { startDownload(target) }
