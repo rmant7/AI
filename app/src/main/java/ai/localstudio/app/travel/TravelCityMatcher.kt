@@ -11,7 +11,8 @@ import java.text.Normalizer
  */
 class TravelCityMatcher(cities: List<String>) {
 
-    data class Match(val city: String, val word: String)
+    /** [exact]: the word is the city or a near spelling of it, safe to replace with the city's name; false for a far guess (see [find]). */
+    data class Match(val city: String, val word: String, val exact: Boolean = true)
 
     private val names: List<Pair<String, String>> = cities.flatMap { city ->
         (listOf(city) + ALIASES[city.lowercase()].orEmpty()).map { fold(it) to city }
@@ -41,6 +42,21 @@ class TravelCityMatcher(cities: List<String>) {
                 if (names.any { it.second == city }) return Match(city, raw)
             }
         }
+        // A far typo right after "in", "to", "near"...: "in Kansis" (3 letters off Kaunas). The city is
+        // switched, but the word is left as typed, so the model can still say it does not know that place.
+        val words = WORD.findAll(text).map { it.value }.toList()
+        for (i in 1 until words.size) {
+            if (fold(words[i - 1]) !in PREPOSITIONS) continue
+            val folded = fold(words[i])
+            // Six letters or more: "in Paris" must not become Paphos.
+            if (folded.length < 6) continue
+            val best = names
+                .filter { (name, _) -> name[0] == folded[0] && name.length >= 6 }
+                .map { (name, city) -> city to distance(folded, name) }
+                .filter { it.second <= 3 }
+                .minByOrNull { it.second }
+            if (best != null) return Match(best.first, words[i], exact = false)
+        }
         return null
     }
 
@@ -50,6 +66,7 @@ class TravelCityMatcher(cities: List<String>) {
 
     companion object {
         private val WORD = Regex("[\\p{L}]+")
+        private val PREPOSITIONS = setOf("in", "to", "near", "around", "at", "visit", "visiting", "from")
 
         /** Local and common spellings, lower case. */
         private val ALIASES = mapOf(

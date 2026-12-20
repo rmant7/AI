@@ -85,6 +85,21 @@ class GenerationKeepAliveService : Service() {
             }
 
         /**
+         * Asks once (Android 13+) to show notifications, so "your answer is ready"
+         * can reach the user after they leave the app. A no from the user is kept.
+         */
+        fun askPermissionOnce(activity: android.app.Activity) {
+            if (Build.VERSION.SDK_INT < 33) return
+            if (ContextCompat.checkSelfPermission(activity, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) return
+            val prefs = activity.getSharedPreferences("notifications", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("asked", false)) return
+            prefs.edit().putBoolean("asked", true).apply()
+            androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4276)
+        }
+
+        /**
          * An answer finished while the app was not on screen (Roman left the
          * chat during a two-minute answer): one notification that opens the
          * app on it. Nothing when notifications are not allowed.

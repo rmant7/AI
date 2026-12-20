@@ -435,6 +435,7 @@ class ChatActivity : AppCompatActivity() {
         if (text.isEmpty() && !hasAttachment) return
 
         binding.input.setText("")
+        GenerationKeepAliveService.askPermissionOnce(this)
         adapter.add(Message.user(text, imageDataUri = pendingImage?.uri))
         binding.messages.scrollToPosition(adapter.itemCount - 1)
         persist()
@@ -1266,7 +1267,7 @@ class ChatActivity : AppCompatActivity() {
             ai.localstudio.app.travel.TravelInputCheck.Verdict.OK -> Unit
         }
         if (match == null) return reply(intro, "no city in the message: guide note")
-        val question = if (direct != null) answerer.cities.normalize(text, direct) else text
+        val question = if (direct != null && direct.exact) answerer.cities.normalize(text, direct) else text
         answerer.retrieverFor(match.city).offTopic(question, match.city)?.let { topic ->
             return reply(getString(R.string.travel_off_topic, match.city, topic), "${match.city}: off-topic question ($topic), fixed note")
         }

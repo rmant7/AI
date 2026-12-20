@@ -291,14 +291,18 @@ class TravelGuideActivity : AppCompatActivity() {
     private fun ask() {
         val data = data ?: return
         val answerer = answerer ?: return
-        val question = binding.travelQuestionInput.text?.toString()?.trim().orEmpty()
-        if (question.isEmpty() || askJob?.isActive == true) return
+        val typed = binding.travelQuestionInput.text?.toString()?.trim().orEmpty()
+        if (typed.isEmpty() || askJob?.isActive == true) return
+        GenerationKeepAliveService.askPermissionOnce(this)
         // A question that names another city is about that city (Roman, on Sarajevo, asked in Russian what to visit in Paphos).
-        answerer.cities.find(question)?.city?.takeIf { it != city && pinned == null }?.let { named ->
-            container.appLog.record("TRAVEL", "question names $named, switched from $city")
-            selectCity(named)
+        val named = answerer.cities.find(typed)
+        if (named != null && named.city != city && pinned == null) {
+            container.appLog.record("TRAVEL", "question names ${named.city}, switched from $city")
+            selectCity(named.city)
         }
         val city = city ?: return
+        // "Kansas" read as Kaunas: the model gets "Kaunas", or it answers that it knows nothing about Kansas.
+        val question = if (named != null && named.city == city && named.exact) answerer.cities.normalize(typed, named) else typed
         val retriever = answerer.retrieverFor(city)
         val answerSeed = container.travelGuideAnswerSeed(data.modelRepo)
         if (answerSeed.isCustom && container.downloads.stateOf(answerSeed) != DownloadState.Installed) {
@@ -474,6 +478,12 @@ class TravelGuideActivity : AppCompatActivity() {
     }
 
     private fun setBusy(busy: Boolean) {
+        // The answer ended while the user was away (Back during an answer leaves the app): tell them.
+        if (!busy && binding.travelProgress.visibility == View.VISIBLE &&
+            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        ) {
+            GenerationKeepAliveService.answerReady(this)
+        }
         binding.travelAskButton.isEnabled = !busy
         binding.travelProgress.visibility = if (busy) View.VISIBLE else View.GONE
     }

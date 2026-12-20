@@ -23,6 +23,8 @@ class TravelCityMatcherTest {
         assertEquals("Paphos", city("Pafos beaches"))
         assertEquals("Kaunas", city("Kaunass museum"))
         assertEquals("Kaunas", city("What to visit in Kansas"))
+        assertEquals("Kaunas", city("What to visit in Kansis"))
+        assertNull(city("What to visit in Paris"))
         assertEquals("Sarajevo", city("Sarajeva cable car"))
     }
 
