@@ -441,12 +441,35 @@ object TravelAnswerText {
 
     /** "• Name: first sentence of its verified description [id]". */
     fun placeLine(venue: TravelVenue, lang: String = "en"): String {
-        val d = venue.description.trim()
+        var d = venue.description.trim()
+        // A map place's description is whatever its OpenStreetMap entry says, often in the local language
+        // (a Lithuanian paragraph in an English answer): then just the kind of place.
+        if (venue.status == TravelRetriever.OSM && lang == "en" && !looksEnglish(d)) d = kindLine(venue)
         val first = venue.short[lang] ?: (FIRST_SENTENCE.find(d)?.groupValues?.get(1) ?: d).take(220)
         // A map place is said to be one: only our checked places are "verified".
         val from = if (venue.status == TravelRetriever.OSM) " (OpenStreetMap)" else ""
         return if (first.isEmpty()) "• ${venue.name}$from [${venue.id}]" else "• ${venue.name}: $first$from [${venue.id}]"
     }
+
+    private val ENGLISH_WORDS = setOf("the", "a", "an", "of", "and", "in", "with", "is", "for", "to", "on", "at", "from", "by")
+
+    /** Mostly plain Latin letters and at least one common English word. */
+    fun looksEnglish(text: String): Boolean {
+        val letters = text.filter { it.isLetter() }
+        if (letters.isEmpty()) return false
+        if (letters.count { it.code > 127 } * 20 > letters.length) return false
+        return Regex("[A-Za-z]+").findAll(text.lowercase()).any { it.value in ENGLISH_WORDS }
+    }
+
+    private val KINDS = mapOf(
+        "museum" to "Museum", "zoo" to "Zoo", "aquarium" to "Aquarium", "theme_park" to "Theme park",
+        "water_park" to "Water park", "planetarium" to "Planetarium", "park_playground" to "Park",
+        "beach_open_space" to "Beach or open space", "theatre" to "Theatre or cinema", "restaurant" to "Restaurant",
+        "cafe" to "Cafe", "pharmacy" to "Pharmacy", "hospital" to "Hospital", "mall_with_kids_zone" to "Shopping mall",
+        "indoor_play" to "Indoor play centre", "entertainment_centre" to "Entertainment centre",
+    )
+
+    private fun kindLine(venue: TravelVenue): String = "${KINDS[venue.category] ?: "Place to visit"} in ${venue.city}."
 
     /**
      * Makes a terse answer useful without letting anything new in: a bare

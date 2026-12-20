@@ -6,8 +6,8 @@ import java.text.Normalizer
  * Finds which of the guide's cities a chat message is about, forgiving the
  * spellings people actually type: "Pristine", "Prishtina", "Colombia",
  * "Pafos", "Sarajewo". A word matches a city (or one of its local spellings)
- * when it is within a small edit distance of it: 1 for names up to 6
- * letters, 2 for longer ones. Words under 4 letters are never compared.
+ * when it is within a small edit distance of it: 1 for names under 6
+ * letters, 2 for longer ones ("Kansas" is Kaunas). Words under 4 letters are never compared.
  */
 class TravelCityMatcher(cities: List<String>) {
 
@@ -30,7 +30,7 @@ class TravelCityMatcher(cities: List<String>) {
             val best = names
                 .filter { (name, _) -> name[0] == folded[0] } // "Christina" is not a typo of Pristina
                 .map { (name, city) -> Triple(city, name, distance(folded, name)) }
-                .filter { (_, name, d) -> d <= if (name.length <= 6) 1 else 2 }
+                .filter { (_, name, d) -> d <= if (name.length < 6) 1 else 2 }
                 .minByOrNull { it.third }
             if (best != null) return Match(best.first, word)
         }
