@@ -30,8 +30,15 @@ object WeightsLoadPolicy {
      * same weights count twice. An internal heuristic from three models
      * (Qwen 0.84, Index-Translate 1.05, Gemma ~0.4) -- not a contract; to be
      * replaced by choosing on measured admission and speed per mode.
+     *
+     * 0.7, not 0.5: Gemma 4 E4B measured 0.64 and was read into memory, ~6 GB
+     * of the app's own memory, which Android then pushed to swap under
+     * pressure (Pixel 10 Pro, build 548: swap +1.6 GB during one answer,
+     * 0.1 tok/s). Mapped, its large per-layer embedding tables stay in the
+     * file like E2B's, and pages the system takes back are read again from
+     * the file instead of being swapped.
      */
-    const val COPIED_SHARE = 0.5
+    const val COPIED_SHARE = 0.7
 
     /**
      * [mappedAnonymousBytes]: the anonymous growth this model's file showed

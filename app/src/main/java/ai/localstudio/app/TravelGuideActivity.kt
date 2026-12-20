@@ -88,9 +88,7 @@ class TravelGuideActivity : AppCompatActivity() {
         city = prefs.getString(PREF_CITY, null)?.takeIf { it in loaded.cities } ?: loaded.cities.first()
         binding.travelCityInput.setText(city, false)
         binding.travelCityInput.setOnItemClickListener { parent, _, position, _ ->
-            city = parent.getItemAtPosition(position) as String
-            prefs.edit().putString(PREF_CITY, city).apply()
-            unpin()
+            selectCity(parent.getItemAtPosition(position) as String)
         }
 
         resources.getStringArray(R.array.travel_examples).forEach { example ->
@@ -106,6 +104,18 @@ class TravelGuideActivity : AppCompatActivity() {
         }
 
         binding.travelAskButton.setOnClickListener { ask() }
+        // Back during an answer leaves the app with this screen kept, so the answer goes on.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (askJob?.isActive == true) {
+                    moveTaskToBack(true)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
         binding.travelQuestionInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEND) { ask(); true } else false
         }
@@ -152,6 +162,13 @@ class TravelGuideActivity : AppCompatActivity() {
     }
 
     /** One place's card as the whole context: the model answers about that place only. */
+    private fun selectCity(name: String) {
+        city = name
+        binding.travelCityInput.setText(name, false)
+        getPreferences(MODE_PRIVATE).edit().putString(PREF_CITY, name).apply()
+        unpin()
+    }
+
     private fun askPinned(answerer: TravelGuideAnswerer, venue: TravelVenue, question: String) {
         binding.travelAnswer.text = "…"
         binding.travelPlaces.removeAllViews()
@@ -273,11 +290,16 @@ class TravelGuideActivity : AppCompatActivity() {
 
     private fun ask() {
         val data = data ?: return
-        val retriever = retriever ?: return
         val answerer = answerer ?: return
-        val city = city ?: return
         val question = binding.travelQuestionInput.text?.toString()?.trim().orEmpty()
         if (question.isEmpty() || askJob?.isActive == true) return
+        // A question that names another city is about that city (Roman, on Sarajevo, asked in Russian what to visit in Paphos).
+        answerer.cities.find(question)?.city?.takeIf { it != city && pinned == null }?.let { named ->
+            container.appLog.record("TRAVEL", "question names $named, switched from $city")
+            selectCity(named)
+        }
+        val city = city ?: return
+        val retriever = answerer.retrieverFor(city)
         val answerSeed = container.travelGuideAnswerSeed(data.modelRepo)
         if (answerSeed.isCustom && container.downloads.stateOf(answerSeed) != DownloadState.Installed) {
             Toast.makeText(this, R.string.travel_model_missing, Toast.LENGTH_LONG).show()
@@ -409,7 +431,8 @@ class TravelGuideActivity : AppCompatActivity() {
 
     private fun showAnswer(answer: String, contextText: String, data: TravelGuideData) {
         binding.travelAnswer.text = TravelAnswerText.withoutCitations(answer).ifBlank { getString(R.string.travel_empty_answer) }
-        val byId = data.venues.associateBy { it.id }
+        val mapPlaces = city?.let { c -> runCatching { CityMapPacks.places(this, c) }.getOrNull() }.orEmpty()
+        val byId = mapPlaces.associateBy { it.id } + data.venues.associateBy { it.id }
         val cited = TravelAnswerText.citedIds(answer).mapNotNull { byId[it] }.distinctBy { it.id }
         if (cited.size > 1) {
             binding.travelPlaces.addView(

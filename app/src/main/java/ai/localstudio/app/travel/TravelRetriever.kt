@@ -111,9 +111,10 @@ class TravelRetriever(private val data: TravelGuideData) {
             return retrieve(question, city, k)
         }
         val ofKind = data.venues
-            .filter { v -> v.status != OUTSIDE_CITY && intents.any { it.matches(v) } }
+            .filter { v -> v.status != OUTSIDE_CITY && v.category !in SERVICE_KINDS && intents.any { it.matches(v) } }
             .filter { city == null || it.city.equals(city, ignoreCase = true) }
-            .sortedBy { it.id }
+            // Our checked places first, then the map's best known ones (see [osmRank]).
+            .sortedWith(compareBy<TravelVenue> { if (it.status == OSM) 1 else 0 }.thenBy { if (it.status == OSM) -osmRank(it) else 0 }.thenBy { it.id })
             .map { Hit(it, 0.0) }
         if (city != null && ofKind.isEmpty() && named.venues.none { it.score < -5 }) {
             // Nothing of that kind here: a few city cards, so the model says there is no verified venue of that kind.
@@ -166,19 +167,26 @@ class TravelRetriever(private val data: TravelGuideData) {
      */
     fun offTopic(question: String, city: String?): String? {
         val lower = question.lowercase()
-        val topic = OFF_TOPICS.firstOrNull { it.second.containsMatchIn(lower) }?.first ?: return null
+        val (topic, _, kinds) = OFF_TOPICS.firstOrNull { it.second.containsMatchIn(lower) } ?: return null
+        // The downloaded map has such places (restaurants, cafes, pharmacies): the search finds them instead.
+        if (data.venues.any { it.status == OSM && it.category in kinds && (city == null || it.city.equals(city, ignoreCase = true)) }) return null
         // A venue named next to the off-topic word ("cafe at CurioCity") is the model's to answer.
         val rest = WORD.findAll(lower).map { it.value }.filter { it !in CITY_WORDS }.joinToString(" ")
         val named = retrieve(rest, city, 1).venues.firstOrNull()
         return topic.takeIf { named == null || named.score > NAMED_VENUE_SCORE }
     }
 
-    /** One venue per kind, verified first: for "what can we do in X" questions. */
+    /**
+     * One venue per kind, verified first: for "what can we do in X" questions.
+     * With the city's map downloaded, the map's best known sights follow
+     * (Roman asked "what to visit in Paphos" and got karting, an escape room
+     * and bowling, while the map had the Tombs of the Kings and four museums).
+     */
     fun generalPicks(city: String, n: Int): List<Hit> {
         val out = ArrayList<Hit>()
         val kinds = HashSet<String>()
         val rows = data.venues
-            .filter { it.city.equals(city, ignoreCase = true) && it.status != OUTSIDE_CITY }
+            .filter { it.city.equals(city, ignoreCase = true) && it.status != OUTSIDE_CITY && it.status != OSM }
             .sortedWith(compareBy<TravelVenue> { if (it.status == "verified") 0 else 1 }.thenBy { it.id })
         for (v in rows) {
             if (v.category !in kinds && v.category !in GENERAL_SKIP) {
@@ -187,14 +195,38 @@ class TravelRetriever(private val data: TravelGuideData) {
             }
             if (out.size == n) break
         }
-        return out
+        return out + osmSights(city, OSM_SIGHTS)
     }
+
+    /** The map's [n] best known sights in [city]: museums, attractions, parks with a Wikidata entry... */
+    fun osmSights(city: String, n: Int): List<Hit> = data.venues
+        .filter { it.status == OSM && it.city.equals(city, ignoreCase = true) && isSight(it) }
+        .sortedWith(compareByDescending<TravelVenue> { osmRank(it) }.thenBy { it.id })
+        .take(n)
+        .map { Hit(it, 0.0) }
 
     private class Intent(regex: String, val matches: (TravelVenue) -> Boolean) {
         val pattern = unicodeRegex(regex)
     }
 
     companion object {
+        /** Places from the downloaded city map (OpenStreetMap), see CityMapPacks. */
+        const val OSM = "osm"
+        private const val OSM_SIGHTS = 5
+        /** Map places that are services, not things to see or do. */
+        private val SERVICE_KINDS = setOf("restaurant", "cafe", "pharmacy", "hospital")
+        private val SIGHT_KINDS = setOf("museum", "zoo", "aquarium", "theme_park", "water_park", "planetarium")
+
+        private fun isSight(v: TravelVenue): Boolean = v.category !in SERVICE_KINDS && (
+            v.category in SIGHT_KINDS || v.description.startsWith("Tourist attraction") || v.card.contains("\nWikidata: ")
+            )
+
+        /** How well known and how fully described a map place is: a Wikidata entry counts most, then every known line. */
+        fun osmRank(v: TravelVenue): Int =
+            (if (v.card.contains("\nWikidata: ") || v.card.contains("\nWikipedia: ")) 20 else 0) +
+                (if (v.description.startsWith("Tourist attraction") || v.category in SIGHT_KINDS) 5 else 0) +
+                v.card.lineSequence().count { ':' in it && !it.endsWith("UNKNOWN") }
+
         private val COMPACT_KEEP = listOf("About:", "Ages:", "Indoor:", "Closed:", "Free entry:", "For kids:")
         private val PRICE_WORDS = Regex("free|cheap|price|cost|ticket|budget")
 
@@ -252,10 +284,10 @@ class TravelRetriever(private val data: TravelGuideData) {
 
         /** Kinds of place the data has none of: what the fixed note names, and the words that ask for it. */
         private val OFF_TOPICS = listOf(
-            "restaurants or places to eat" to unicodeRegex("\\b(eat|eating|food|restaurants?|cafes?|caf\u00e9s?|dinner|lunch|breakfast|brunch|pizza|burgers?|ice cream|snacks?|street food|dining)\\b"),
-            "hotels or places to stay" to unicodeRegex("\\b(hotels?|hostels?|apartments?|airbnb|accommodation|where to stay|place to stay|places to stay)\\b"),
-            "transport" to unicodeRegex("\\b(taxis?|bus|buses|airport|car rental|rent a car|uber|bolt)\\b"),
-            "shops or nightlife" to unicodeRegex("\\b(nightlife|pubs?|souvenirs?|pharmacy|pharmacies|supermarkets?)\\b"),
+            Triple("restaurants or places to eat", unicodeRegex("\\b(eat|eating|food|restaurants?|cafes?|caf\u00e9s?|dinner|lunch|breakfast|brunch|pizza|burgers?|ice cream|snacks?|street food|dining)\\b"), setOf("restaurant", "cafe")),
+            Triple("hotels or places to stay", unicodeRegex("\\b(hotels?|hostels?|apartments?|airbnb|accommodation|where to stay|place to stay|places to stay)\\b"), emptySet()),
+            Triple("transport", unicodeRegex("\\b(taxis?|bus|buses|airport|car rental|rent a car|uber|bolt)\\b"), emptySet()),
+            Triple("shops or nightlife", unicodeRegex("\\b(nightlife|pubs?|souvenirs?|pharmacy|pharmacies|supermarkets?)\\b"), setOf("pharmacy")),
         )
 
         private val STOP = (
@@ -285,7 +317,8 @@ class TravelRetriever(private val data: TravelGuideData) {
 
         private val GENERAL = unicodeRegex(
             "\\b(tour|trip|things to do|what to do|(what|where) (should|can|could) (we|i) (do|go|visit|take)|" +
-                "where (to|can we|should we|could we) go|where\\s*\\?|recommend\\w*|ideas?|activit\\w*|day out|sightseeing|attractions?|places?)\\b",
+                "where (to|can we|should we|could we) go|where\\s*\\?|recommend\\w*|ideas?|activit\\w*|day out|sightseeing|attractions?|places?|" +
+                "visit|see|sights?|landmarks?|worth|famous|must)\\b",
         )
 
         /** Same terms as Python `fts_query`: words minus stop words, each FTS-tokenized (a word with '_' becomes a phrase). */
@@ -410,7 +443,9 @@ object TravelAnswerText {
     fun placeLine(venue: TravelVenue, lang: String = "en"): String {
         val d = venue.description.trim()
         val first = venue.short[lang] ?: (FIRST_SENTENCE.find(d)?.groupValues?.get(1) ?: d).take(220)
-        return if (first.isEmpty()) "• ${venue.name} [${venue.id}]" else "• ${venue.name}: $first [${venue.id}]"
+        // A map place is said to be one: only our checked places are "verified".
+        val from = if (venue.status == TravelRetriever.OSM) " (OpenStreetMap)" else ""
+        return if (first.isEmpty()) "• ${venue.name}$from [${venue.id}]" else "• ${venue.name}: $first$from [${venue.id}]"
     }
 
     /**
@@ -428,7 +463,14 @@ object TravelAnswerText {
                 CITATION.replace(list.groupValues[2], "").trim(' ', '.', ';', ',').lowercase() in
                 setOf(venues[0]!!.name.lowercase(), venues[0]!!.name.substringBefore(" (").lowercase())
             if (venues.isNotEmpty() && venues.all { it != null } && (venues.size >= 2 || bareName)) {
-                return list.groupValues[1] + ":\n" + venues.joinToString("\n") { placeLine(it!!, lang) }
+                // The model says "my verified list" for every list; with map places in it, that is not true.
+                val intro = if (venues.any { it!!.status == TravelRetriever.OSM }) {
+                    list.groupValues[1].replace("my verified list includes", "places I know of include", ignoreCase = true)
+                        .replace("my verified list", "the places I know of", ignoreCase = true)
+                } else {
+                    list.groupValues[1]
+                }
+                return intro + ":\n" + venues.joinToString("\n") { placeLine(it!!, lang) }
             }
         }
         // No venue cited: the asked thing is not in the data, in whatever language the answer says so.

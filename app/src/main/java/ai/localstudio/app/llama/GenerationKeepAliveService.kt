@@ -60,6 +60,7 @@ class GenerationKeepAliveService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openApp(this))
             .build()
 
     private fun createNotificationChannel() {
@@ -75,6 +76,36 @@ class GenerationKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 4274
 
         private val activeCount = AtomicInteger(0)
+
+        private const val READY_NOTIFICATION_ID = 4275
+
+        private fun openApp(context: Context): android.app.PendingIntent? =
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                android.app.PendingIntent.getActivity(context, 0, it, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            }
+
+        /**
+         * An answer finished while the app was not on screen (Roman left the
+         * chat during a two-minute answer): one notification that opens the
+         * app on it. Nothing when notifications are not allowed.
+         */
+        fun answerReady(context: Context) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                        NotificationChannel(CHANNEL_ID, context.getString(R.string.generation_notification_channel), NotificationManager.IMPORTANCE_LOW),
+                    )
+                }
+                val n = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setContentTitle(context.getString(R.string.generation_ready_title))
+                    .setContentText(context.getString(R.string.generation_ready_text))
+                    .setSmallIcon(R.drawable.ic_send)
+                    .setAutoCancel(true)
+                    .setContentIntent(openApp(context))
+                    .build()
+                androidx.core.app.NotificationManagerCompat.from(context).notify(READY_NOTIFICATION_ID, n)
+            }
+        }
 
         /** Call once per generation that wants to survive backgrounding; pair with [end]. */
         fun begin(context: Context) {

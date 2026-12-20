@@ -2101,6 +2101,10 @@ class AppContainer private constructor(private val context: Context) {
         heavyOperations.isActive -> "a chat/translation reply or a voice transcription is running"
         deviceMemoryGate.isLocked -> "a local or AICore generation holds the device-memory gate"
         sharedRuntimeManager.hasModelInUse -> "a local model is in use"
+        // Roman's log (build 548): E5 loaded and backfilled again and again next to a resident
+        // 6 GB Gemma, and the phone went to swap. With a big model loaded, recall stays lexical.
+        sharedRuntimeManager.residentBytes >= LARGE_RESIDENT_MODEL_BYTES ->
+            "a large local model (${sharedRuntimeManager.residentBytes / MB} MB) is loaded"
         LlamaCppRuntime.hasPendingNativeWork() -> "an abandoned native model load is still finishing"
         routerSessionActive -> "a live mic session is running"
         fileTranscriptionRunner.running.value -> "a file transcription is running"
@@ -3220,6 +3224,9 @@ class AppContainer private constructor(private val context: Context) {
      * when the model is not installed or the load failed (the question then
      * loads it the usual way and reports the failure there).
      */
+    /** The application context, for code outside an Activity that reads app files (the city map packs). */
+    val androidContext: Context get() = context
+
     /** Set by TravelGuideActivity while it is in front (see onTrimMemory above). */
     @Volatile var travelGuideInFront = false
 
@@ -3947,6 +3954,7 @@ class AppContainer private constructor(private val context: Context) {
         private const val TRAVEL_GUIDE_MAX_OUTPUT_TOKENS = 384
         // A health or general answer from the full model: a few short paragraphs.
         private const val TRAVEL_GUIDE_GENERAL_MAX_OUTPUT_TOKENS = 640
+        private const val LARGE_RESIDENT_MODEL_BYTES = 3L * 1024 * 1024 * 1024
 
         // A local model's own output length, capped independently of
         // settings.maxResponseTokens — see its call site in buildOrchestrator().

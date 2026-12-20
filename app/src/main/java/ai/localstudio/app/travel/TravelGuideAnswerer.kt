@@ -16,7 +16,26 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
     val retriever = TravelRetriever(data)
     val cities = TravelCityMatcher(data.cities)
     val inputCheck = TravelInputCheck(data)
-    private val venuesById = data.venues.associateBy { it.id }
+    private val venuesById = HashMap(data.venues.associateBy { it.id })
+    private var withMap: Triple<String, Int, TravelRetriever>? = null
+
+    /**
+     * The search for [city]: our checked places, plus every place of the
+     * city's downloaded map (OpenStreetMap) when it is there, so "what to
+     * visit" and "where to eat" get real places, not only the checked ones.
+     * A map place that is one of our checked places (same name, or within
+     * 150 m with a similar name) is left out, so a place is never listed twice.
+     */
+    @Synchronized
+    fun retrieverFor(city: String): TravelRetriever {
+        val osm = runCatching { CityMapPacks.places(container.androidContext, city) }.getOrDefault(emptyList())
+        if (osm.isEmpty()) return retriever
+        withMap?.takeIf { it.first == city && it.second == osm.size }?.let { return it.third }
+        val ours = data.venues.filter { it.city.equals(city, ignoreCase = true) }
+        val extra = osm.filter { o -> ours.none { sameRealPlace(it, o) } }
+        extra.forEach { venuesById[it.id] = it }
+        return TravelRetriever(data.copy(venues = data.venues + extra)).also { withMap = Triple(city, osm.size, it) }
+    }
 
     /** [timing]: where the time went ("model load 9.8 s · read 412 tokens 14.2 s · wrote 31 tokens 3.9 s"), from the runtime's own log lines. */
     class Reply(val raw: String, val contextText: String, val timing: String?)
@@ -40,7 +59,7 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             }
         }
         val also = retrieved.alsoFor(reply.text)
-        val text = TravelAnswerText.enrich(TravelAnswerText.clean(reply.text), retrieved.venues.map { it.venue }, venuesById::get, TravelLanguage.detect(question))
+        val text = TravelAnswerText.enrich(TravelAnswerText.clean(reply.text), retrieved.venues.map { it.venue }, { synchronized(this) { venuesById[it] } }, TravelLanguage.detect(question))
         return Reply(if (also.isEmpty()) text else text.trimEnd() + "\n\n" + also, contextText, TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
     }
 
@@ -126,6 +145,39 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
                 }
                 else -> Route.Places(question)
             }
+        }
+
+        private fun fold(name: String): String = TravelCityMatcher.fold(name).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+        /** Words that say what kind of place it is, not which one. */
+        private val GENERIC = setOf(
+            "the", "of", "and", "in", "at", "museum", "museums", "muziejus", "park", "parks", "zoo", "zoological", "garden", "gardens",
+            "national", "city", "centre", "center", "house", "national", "lithuanian", "lithuania", "kaunas", "paphos", "pafos",
+            "colombo", "sarajevo", "pristina", "prishtina", "bosnia", "herzegovina", "kosovo", "cyprus", "sri", "lanka",
+        )
+
+        private fun words(folded: String): Set<String> = folded.split(' ').filter { it.length >= 4 && it !in GENERIC }.toSet()
+
+        /**
+         * Whether map place [osm] is our checked place [ours], so it is not listed twice: the same name
+         * ("War childhood museum"); or within 300 m with a shared name word or one name inside the other
+         * ("The Ninth Fort Museum and Memorial" at "Ninth Fort Museum"). Not by kind alone: an old town has
+         * many museums within 300 m of each other.
+         */
+        fun sameRealPlace(ours: TravelVenue, osm: TravelVenue): Boolean {
+            val a = fold(ours.name.substringBefore(" ("))
+            val b = fold(osm.name)
+            if (a.isEmpty() || b.isEmpty()) return false
+            if (a == b || fold(ours.name) == b) return true
+            val sameWords = a.split(' ').filter { it.length > 1 }.toSet() == b.split(' ').filter { it.length > 1 }.toSet()
+            val p = ours.latLon ?: return false
+            val q = osm.latLon ?: return false
+            val dLat = (p.first - q.first) * 111_000
+            val dLon = (p.second - q.second) * 111_000 * kotlin.math.cos(Math.toRadians(p.first))
+            val d2 = dLat * dLat + dLon * dLon
+            if (d2 > 300.0 * 300.0) return false
+            return sameWords || words(a).intersect(words(b)).isNotEmpty() ||
+                (a.contains(b) || b.contains(a))
         }
 
         const val GENERATION_TIMEOUT_MS = 120_000L

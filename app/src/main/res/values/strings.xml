@@ -674,4 +674,20 @@
     <string name="adapters_failed">Download failed: %1$s</string>
     <string name="adapters_cancel">Cancel</string>
     <string name="adapters_delete">Delete</string>
+    <string name="menu_offline_maps">Offline maps</string>
+    <string name="offline_maps_intro">City maps on this phone. They work with no internet. Update gets the newest map and places; Delete frees the space.</string>
+    <string name="offline_maps_total">%1$d downloaded · %2$s in all</string>
+    <string name="offline_maps_installed">%1$s · places as of %2$s</string>
+    <string name="offline_maps_date_unknown">an unknown date</string>
+    <string name="offline_maps_up_to_date">Up to date</string>
+    <string name="offline_maps_update_available">A newer map is online: tap Update</string>
+    <string name="offline_maps_not_downloaded">Not downloaded</string>
+    <string name="offline_maps_open">Open</string>
+    <string name="offline_maps_update">Update</string>
+    <string name="offline_maps_delete">Delete</string>
+    <string name="offline_maps_delete_confirm">Delete the %1$s map (%2$s)? You can download it again later.</string>
+    <string name="chat_status_with_adapter">%1$s + %2$s</string>
+    <string name="chat_status_travel_adapter">travel adapter</string>
+    <string name="generation_ready_title">Your answer is ready</string>
+    <string name="generation_ready_text">Tap to open it.</string>
 </resources>

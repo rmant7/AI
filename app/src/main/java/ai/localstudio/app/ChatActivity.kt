@@ -146,6 +146,20 @@ class ChatActivity : AppCompatActivity() {
             ?.supportsChangeAnimations = false
 
         binding.sendButton.setOnClickListener { if (isGenerating) stopGeneration() else send() }
+        // Back during an answer leaves the app but keeps this screen, so the answer goes on
+        // (Roman: a two-minute answer stopped when he left the chat). The screen is kept
+        // only while answering: otherwise Back closes it as usual.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (isGenerating) {
+                    moveTaskToBack(true)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
         binding.attachButton.setOnClickListener { pickDocument.launch("*/*") }
         binding.pendingImageClear.setOnClickListener { clearPendingImage() }
         binding.micButton.setOnClickListener { onMicClicked() }
@@ -378,7 +392,13 @@ class ChatActivity : AppCompatActivity() {
                 R.plurals.chat_status_files, sessionDocumentNames.size, sessionDocumentNames.size,
             )
         }
-        binding.statusText.text = "${container.activeModelName} · ${container.runtimeLabel} · $memory$files"
+        // The switched-on adapters too: Roman could not tell from this line that the travel adapter was loaded.
+        val modelName = container.activeModelName
+        val adapters = runCatching { container.activeLoraAdapters(modelName) }.getOrDefault(emptyList())
+            .map { java.io.File(it.path).nameWithoutExtension }
+            .map { id -> if (ai.localstudio.app.models.LoraAdapters.byId(id)?.travelGuide == true) getString(R.string.chat_status_travel_adapter) else id }
+        val model = if (adapters.isEmpty()) modelName else getString(R.string.chat_status_with_adapter, modelName, adapters.joinToString(" + "))
+        binding.statusText.text = "$model · ${container.runtimeLabel} · $memory$files"
     }
 
     private fun send() {
@@ -1247,10 +1267,10 @@ class ChatActivity : AppCompatActivity() {
         }
         if (match == null) return reply(intro, "no city in the message: guide note")
         val question = if (direct != null) answerer.cities.normalize(text, direct) else text
-        answerer.retriever.offTopic(question, match.city)?.let { topic ->
+        answerer.retrieverFor(match.city).offTopic(question, match.city)?.let { topic ->
             return reply(getString(R.string.travel_off_topic, match.city, topic), "${match.city}: off-topic question ($topic), fixed note")
         }
-        val retrieved = answerer.retriever.forPrompt(question, match.city)
+        val retrieved = answerer.retrieverFor(match.city).forPrompt(question, match.city)
         container.appLog.record("TRAVEL_CHAT", "${match.city}: ${question.length} chars, cards ${retrieved.venues.map { it.venue.id }}")
         runTravelTurn(answerer, retrieved, question, match.city, startedAt)
         return true
@@ -1287,13 +1307,13 @@ class ChatActivity : AppCompatActivity() {
                 }
                 return@launch
             }
-            val topic = answerer.retriever.offTopic(places.englishQuery, match.city)
+            val topic = answerer.retrieverFor(match.city).offTopic(places.englishQuery, match.city)
             if (topic != null) {
                 container.appLog.record("TRAVEL_CHAT", "${match.city}: off-topic question ($topic), ordinary chat turn")
                 sendChat(text, history, emptyList(), NodeValue.Empty)
                 return@launch
             }
-            val retrieved = answerer.retriever.forPrompt(places.englishQuery, match.city)
+            val retrieved = answerer.retrieverFor(match.city).forPrompt(places.englishQuery, match.city)
             container.appLog.record("TRAVEL_CHAT", "${match.city}: ${text.length} chars, cards ${retrieved.venues.map { it.venue.id }} (full model)")
             runTravelTurn(answerer, retrieved, text, match.city, startedAt)
         }
@@ -1389,6 +1409,11 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun setBusy(busy: Boolean) {
+        if (!busy && binding.progress.visibility == android.view.View.VISIBLE &&
+            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        ) {
+            GenerationKeepAliveService.answerReady(this)
+        }
         binding.progress.visibility = if (busy) android.view.View.VISIBLE else android.view.View.GONE
         // The send button doubles as stop while a turn is in flight, rather
         // than disabling — waiting out a stuck model used to be the only

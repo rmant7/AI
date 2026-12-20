@@ -659,4 +659,20 @@
     <string name="adapters_failed">Не удалось скачать: %1$s</string>
     <string name="adapters_cancel">Отмена</string>
     <string name="adapters_delete">Удалить</string>
+    <string name="menu_offline_maps">Офлайн-карты</string>
+    <string name="offline_maps_intro">Карты городов на этом телефоне. Они работают без интернета. «Обновить» скачивает новую карту и места, «Удалить» освобождает место.</string>
+    <string name="offline_maps_total">Скачано: %1$d · всего %2$s</string>
+    <string name="offline_maps_installed">%1$s · места на %2$s</string>
+    <string name="offline_maps_date_unknown">неизвестную дату</string>
+    <string name="offline_maps_up_to_date">Последняя версия</string>
+    <string name="offline_maps_update_available">Есть новая карта: нажмите «Обновить»</string>
+    <string name="offline_maps_not_downloaded">Не скачана</string>
+    <string name="offline_maps_open">Открыть</string>
+    <string name="offline_maps_update">Обновить</string>
+    <string name="offline_maps_delete">Удалить</string>
+    <string name="offline_maps_delete_confirm">Удалить карту %1$s (%2$s)? Её можно скачать снова.</string>
+    <string name="chat_status_with_adapter">%1$s + %2$s</string>
+    <string name="chat_status_travel_adapter">адаптер путеводителя</string>
+    <string name="generation_ready_title">Ответ готов</string>
+    <string name="generation_ready_text">Нажмите, чтобы открыть.</string>
 </resources>

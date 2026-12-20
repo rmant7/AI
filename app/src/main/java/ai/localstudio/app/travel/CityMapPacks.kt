@@ -51,6 +51,8 @@ object CityMapPacks {
     @Serializable
     private data class PlacesFile(
         val city: String = "",
+        /** When the places were taken from OpenStreetMap, "2026-12-19". */
+        val built: String = "",
         val attribution: String = "",
         /** west, south, east, north of the map. */
         val bbox: List<Double> = emptyList(),
@@ -77,6 +79,40 @@ object CityMapPacks {
         return runCatching { json.decodeFromString(PlacesFile.serializer(), file.readText(Charsets.UTF_8)).bbox }
             .getOrNull()?.takeIf { it.size == 4 }
     }
+
+    /** The day the pack's places were taken from OpenStreetMap ("2026-12-19"), null when unknown or not downloaded. */
+    fun builtDate(context: Context, city: String): String? {
+        val file = File(dir(context, city), "places.json")
+        if (!file.isFile) return null
+        // The field sits near the top: no need to parse the whole file for it.
+        val head = file.inputStream().use { input ->
+            val buf = ByteArray(2000)
+            String(buf, 0, input.read(buf).coerceAtLeast(0), Charsets.UTF_8)
+        }
+        return Regex("\"built\"\\s*:\\s*\"([^\"]+)\"").find(head)?.groupValues?.get(1)
+    }
+
+    private const val VERSION_FILE = "pack.version"
+
+    /** The version (Hugging Face's file hash) of the pack on the phone, null for packs from before it was kept. */
+    fun installedVersion(context: Context, city: String): String? =
+        File(dir(context, city), VERSION_FILE).takeIf { it.isFile }?.readText()?.trim()?.ifEmpty { null }
+
+    /** The version of the pack online, null when it cannot be asked (no internet). Blocking: call off the main thread. */
+    fun onlineVersion(city: String): String? = runCatching {
+        val conn = URL(BASE_URL + slug(city) + ".zip").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "HEAD"
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 15_000
+            conn.setRequestProperty("User-Agent", "LocalAiStudio/0.1 (Android)")
+            conn.responseCode
+            (conn.getHeaderField("X-Linked-ETag") ?: conn.getHeaderField("ETag"))?.trim('"', ' ', 'W', '/')
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
 
     /** One city's download as the map screen shows it. */
     data class Job(
@@ -156,6 +192,11 @@ object CityMapPacks {
         val target = dir(context, city)
         target.parentFile?.mkdirs()
         val zip = File(target.parentFile, "${target.name}.zip.part")
+        // A half-downloaded zip of an older version must not be continued with the new one's bytes.
+        val online = onlineVersion(city)
+        val partVersion = File(target.parentFile, "${target.name}.zip.version")
+        if (zip.isFile && online != null && partVersion.isFile && partVersion.readText().trim() != online) zip.delete()
+        online?.let { partVersion.writeText(it) }
         fetch(context, BASE_URL + slug(city) + ".zip", zip, onWaiting, onProgress)
         val tmp = File(target.parentFile, "${target.name}.part")
         tmp.deleteRecursively()
@@ -173,9 +214,11 @@ object CityMapPacks {
             zip.delete()
             throw IllegalStateException("pack for $city has no map.pmtiles or places.json")
         }
+        partVersion.takeIf { it.isFile }?.copyTo(File(tmp, VERSION_FILE), overwrite = true)
         target.deleteRecursively()
         if (!tmp.renameTo(target)) throw IllegalStateException("could not move the pack into place")
         zip.delete()
+        partVersion.delete()
         cachedPlaces.remove(slug(city))
     }
 
