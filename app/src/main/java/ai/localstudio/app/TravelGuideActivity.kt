@@ -87,6 +87,7 @@ class TravelGuideActivity : AppCompatActivity() {
         binding.travelCityInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, loaded.cities))
         city = prefs.getString(PREF_CITY, null)?.takeIf { it in loaded.cities } ?: loaded.cities.first()
         binding.travelCityInput.setText(city, false)
+        city?.let { warm(it) }
         binding.travelCityInput.setOnItemClickListener { parent, _, position, _ ->
             selectCity(parent.getItemAtPosition(position) as String)
         }
@@ -164,9 +165,16 @@ class TravelGuideActivity : AppCompatActivity() {
     /** One place's card as the whole context: the model answers about that place only. */
     private fun selectCity(name: String) {
         city = name
+        warm(name)
         binding.travelCityInput.setText(name, false)
         getPreferences(MODE_PRIVATE).edit().putString(PREF_CITY, name).apply()
         unpin()
+    }
+
+    /** Builds the city's retriever (map places included) in the background, so Ask does not wait for it. */
+    private fun warm(name: String) {
+        val answerer = answerer ?: return
+        lifecycleScope.launch(Dispatchers.Default) { runCatching { answerer.retrieverFor(name) } }
     }
 
     private fun askPinned(answerer: TravelGuideAnswerer, venue: TravelVenue, question: String) {
@@ -303,7 +311,18 @@ class TravelGuideActivity : AppCompatActivity() {
         val city = city ?: return
         // "Kansas" read as Kaunas: the model gets "Kaunas", or it answers that it knows nothing about Kansas.
         val question = if (named != null && named.city == city && named.exact) answerer.cities.normalize(typed, named) else typed
-        val retriever = answerer.retrieverFor(city)
+        // The map's places are read and indexed off the main thread: on Roman's and the tester's phones it took
+        // up to 19 s and Android showed "isn't responding" (550).
+        hideKeyboard()
+        binding.travelAskButton.isEnabled = false
+        askJob = lifecycleScope.launch {
+            val retriever = withContext(Dispatchers.Default) { answerer.retrieverFor(city) }
+            binding.travelAskButton.isEnabled = true
+            askWith(answerer, retriever, city, question, data)
+        }
+    }
+
+    private fun askWith(answerer: TravelGuideAnswerer, retriever: TravelRetriever, city: String, question: String, data: TravelGuideData) {
         val answerSeed = container.travelGuideAnswerSeed(data.modelRepo)
         if (answerSeed.isCustom && container.downloads.stateOf(answerSeed) != DownloadState.Installed) {
             Toast.makeText(this, R.string.travel_model_missing, Toast.LENGTH_LONG).show()
