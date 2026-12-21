@@ -178,8 +178,13 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             val dLon = (p.second - q.second) * 111_000 * kotlin.math.cos(Math.toRadians(p.first))
             val d2 = dLat * dLat + dLon * dLon
             if (d2 > 300.0 * 300.0) return false
-            return sameWords || words(a).intersect(words(b)).isNotEmpty() ||
-                (a.contains(b) || b.contains(a))
+            // "Lithuanian Zoo" and "Zoo of Lithuania", 115 m apart: all name words pair up once words that share
+            // a 6-letter start count as one ("lithuanian" ~ "lithuania").
+            val wa = words(a)
+            val wb = words(b)
+            fun stem(x: String, y: String) = minOf(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x))
+            val stems = wa.isNotEmpty() && wb.isNotEmpty() && wa.all { x -> wb.any { stem(x, it) } } && wb.all { y -> wa.any { stem(it, y) } }
+            return sameWords || stems || wa.intersect(wb).isNotEmpty() || (a.contains(b) || b.contains(a))
         }
 
         const val GENERATION_TIMEOUT_MS = 120_000L

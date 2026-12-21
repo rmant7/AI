@@ -76,6 +76,25 @@ object CityCatalog {
         return cities.firstOrNull { fold(it.label) == t } ?: cities.firstOrNull { fold(it.name) == t }
     }
 
+    private val PREPOSITIONS = setOf("in", "to", "near", "around", "at", "visit", "visiting", "from", "about")
+
+    /**
+     * A catalog city the question names ("What to visit in Guernsey?"), null when none. A name counts
+     * when it is capitalized or follows "in", "to"...: "Male" (Maldives) is not every "male" in a question.
+     */
+    fun mentioned(context: Context, text: String): City? {
+        val words = Regex("[\\p{L}][\\p{L}'-]*").findAll(text).map { it.value }.toList()
+        if (words.isEmpty()) return null
+        val folded = words.map { fold(it) }
+        return all(context).filter { it.name.length >= 4 }.sortedByDescending { it.name.length }.firstOrNull { c ->
+            val name = fold(c.name).split(Regex("[^\\p{L}'-]+")).filter { it.isNotEmpty() }
+            (0..words.size - name.size).any { i ->
+                name.indices.all { folded[i + it] == name[it] } &&
+                    (words[i].first().isUpperCase() || (i > 0 && folded[i - 1] in PREPOSITIONS))
+            }
+        }
+    }
+
     /** By name as the rest of the app keeps it (the city's name, no country). */
     fun byName(context: Context, name: String): City? = all(context).firstOrNull { it.name.equals(name, ignoreCase = true) }
 

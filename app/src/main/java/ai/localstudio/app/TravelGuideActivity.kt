@@ -359,6 +359,12 @@ class TravelGuideActivity : AppCompatActivity() {
         if (named != null && named.city != city && pinned == null) {
             container.appLog.record("TRAVEL", "question names ${named.city}, switched from $city")
             selectCity(named.city)
+        } else if (named == null && pinned == null) {
+            // A city from the catalog ("What to visit in Guernsey?" while on Kaunas): that city, not Kaunas's places.
+            CityCatalog.mentioned(this, typed)?.name?.takeIf { !it.equals(city, ignoreCase = true) }?.let { other ->
+                container.appLog.record("TRAVEL", "question names $other (catalog), switched from $city")
+                selectCity(other)
+            }
         }
         val city = city ?: return
         // A city from the catalog is answered from its offline pack's places: no pack, nothing to answer from.
