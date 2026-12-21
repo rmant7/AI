@@ -56,8 +56,8 @@
 "name": "Guernsey",
 "country": "United Kingdom",
 "slug": "guernsey",
-"lat": 57.17,
-"lon": -7.37,
+"lat": 49.455,
+"lon": -2.585,
 "zip_mb": 2.6,
 "places": 5
 },
@@ -596,8 +596,8 @@
 "name": "Manama",
 "country": "Bahrain",
 "slug": "manama",
-"lat": 26.0,
-"lon": 50.55,
+"lat": 26.2235,
+"lon": 50.5876,
 "zip_mb": 2.6,
 "places": 53
 },
