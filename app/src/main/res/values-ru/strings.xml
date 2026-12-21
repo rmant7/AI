@@ -688,4 +688,6 @@
     <string name="map_area_download">Скачать район</string>
     <string name="map_area_places">Получаю места из OpenStreetMap…</string>
     <string name="map_area_fonts">Завершаю…</string>
+    <string name="map_area_new">Другой район</string>
+    <string name="map_area_cancel">Отмена</string>
 </resources>

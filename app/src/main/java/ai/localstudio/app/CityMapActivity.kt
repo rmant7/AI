@@ -61,6 +61,10 @@ class CityMapActivity : AppCompatActivity() {
     private var sizeJob: kotlinx.coroutines.Job? = null
     /** The framed area's download size in bytes, -1 while unknown. */
     private var areaBytes: Long = -1
+    /** Choosing a new area for a city that already has one: the frame over the live map instead of the pack. */
+    private var choosingArea = false
+    /** The city has its map on the phone and it is the one shown. */
+    private val showingPack: Boolean get() = !choosingArea && CityMapPacks.isInstalled(this, city)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +98,7 @@ class CityMapActivity : AppCompatActivity() {
             getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(field.windowToken, 0)
             prefs.edit().putString(PREF_CITY, city).apply()
             highlight = emptySet()
+            choosingArea = false
             binding.mapPlaceCard.visibility = View.GONE
             showCity(fitCamera = true)
             renderJob(CityMapPacks.jobs.value)
@@ -108,6 +113,11 @@ class CityMapActivity : AppCompatActivity() {
         }
         lifecycleScope.launch { if (withContext(Dispatchers.IO) { CityCatalog.refresh(applicationContext) }) fill() }
         binding.mapDownloadButton.setOnClickListener { onDownloadButton() }
+        binding.mapAreaButton.setOnClickListener {
+            // "New area" on a downloaded city: frame another area (it replaces this one); "Cancel": back to the map on the phone.
+            choosingArea = !choosingArea
+            showCity(fitCamera = !choosingArea)
+        }
         binding.mapTopCard.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> binding.mapAreaFrame.topInset = v.bottom.toFloat() }
 
         binding.mapView.onCreate(savedInstanceState)
@@ -128,7 +138,7 @@ class CityMapActivity : AppCompatActivity() {
     private fun showCity(fitCamera: Boolean) {
         val m = map ?: return
         val loaded = data ?: return
-        val installed = CityMapPacks.isInstalled(this, city)
+        val installed = showingPack
         renderStatus(installed)
         val dir = CityMapPacks.dir(this, city)
         val fonts = File(dir, "fonts").takeIf { installed && File(it, CityMapPacks.FONT).isDirectory }
@@ -153,7 +163,7 @@ class CityMapActivity : AppCompatActivity() {
                 binding.mapStatus.append("\n" + getString(R.string.map_not_pinned, noPin.joinToString(", ")))
             }
             // Keep the camera on the city: no zooming out to the whole world, no panning far away.
-            val box = withContext(Dispatchers.IO) { CityMapPacks.bbox(this@CityMapActivity, city) }
+            val box = if (!installed) null else withContext(Dispatchers.IO) { CityMapPacks.bbox(this@CityMapActivity, city) }
             if (box != null) {
                 val pad = 0.25
                 m.setLatLngBoundsForCameraTarget(LatLngBounds.from(box[3] + pad, box[2] + pad, box[1] - pad, box[0] - pad))
@@ -263,7 +273,7 @@ class CityMapActivity : AppCompatActivity() {
             .ifEmpty { listOfNotNull(CityCatalog.byName(this, city)?.let { it.lat to it.lon }) }
         when {
             focus.isEmpty() -> Unit
-            !CityMapPacks.isInstalled(this, city) && highlight.isEmpty() -> m.moveCamera(
+            !showingPack && highlight.isEmpty() -> m.moveCamera(
                 CameraUpdateFactory.newLatLngZoom(LatLng(focus.map { it.first }.average(), focus.map { it.second }.average()), AREA_ZOOM),
             )
             focus.size == 1 -> m.cameraPosition = CameraPosition.Builder()
@@ -313,8 +323,12 @@ class CityMapActivity : AppCompatActivity() {
         binding.mapProgress.visibility = if (downloading) View.VISIBLE else View.GONE
         binding.mapDownloadButton.isEnabled = !downloading
         binding.mapAreaFrame.visibility = if (!installed && !downloading) View.VISIBLE else View.GONE
+        val hasPack = CityMapPacks.isInstalled(this, city)
+        binding.mapAreaButton.visibility = if (hasPack && !downloading) View.VISIBLE else View.GONE
+        binding.mapAreaButton.setText(if (choosingArea) R.string.map_area_cancel else R.string.map_area_new)
         if (downloading) return
         if (installed) {
+            sizeJob?.cancel()
             val mb = CityMapPacks.sizeOnDisk(this, city) / 1_000_000.0
             val places = runCatching { CityMapPacks.places(this, city).size }.getOrDefault(0)
             binding.mapStatus.text = getString(R.string.map_status_offline, places, mb)
@@ -337,10 +351,19 @@ class CityMapActivity : AppCompatActivity() {
         return listOf(nw.longitude, se.latitude, se.longitude, nw.latitude)
     }
 
+    /** What an area is called: the chosen city when it is in the frame, else the list's city nearest the frame's middle. */
+    private fun areaPlace(bbox: List<Double>): CityCatalog.City? {
+        val chosen = CityCatalog.byName(this, city)
+        if (chosen != null && chosen.lon in bbox[0]..bbox[2] && chosen.lat in bbox[1]..bbox[3]) return chosen
+        return CityCatalog.nearest(this, (bbox[1] + bbox[3]) / 2, (bbox[0] + bbox[2]) / 2)
+    }
+
     /** The map stopped moving: the framed area's size, worked out from the world map's directories. */
     private fun onCameraIdle() {
-        if (CityMapPacks.isInstalled(this, city) || downloading) return
+        if (showingPack || downloading) return
         val bbox = framedArea() ?: return
+        // The field says what the area will be called: the chosen city while it is in the frame, else the nearest one.
+        areaPlace(bbox)?.let { binding.mapCityInput.setText(it.label, false) }
         sizeJob?.cancel()
         areaBytes = -1
         binding.mapDownloadButton.isEnabled = false
@@ -366,16 +389,13 @@ class CityMapActivity : AppCompatActivity() {
 
     private fun onDownloadButton() {
         val target = city
-        if (CityMapPacks.isInstalled(this, target)) {
+        if (showingPack) {
             CityMapPacks.delete(this, target)
             showCity(fitCamera = true) // back out to the country view: the streets are gone
             return
         }
         val bbox = framedArea() ?: return
-        // The area is called after the chosen city when it is in the frame, else after the list's city nearest its middle.
-        val chosen = CityCatalog.byName(this, target)
-        val inFrame = chosen != null && chosen.lon in bbox[0]..bbox[2] && chosen.lat in bbox[1]..bbox[3]
-        val place = if (inFrame) chosen else CityCatalog.nearest(this, (bbox[1] + bbox[3]) / 2, (bbox[0] + bbox[2]) / 2)
+        val place = areaPlace(bbox)
         val name = place?.name ?: target
         NetworkPolicy.confirmIfNeeded(this, container.settings) {
             if (!name.equals(city, ignoreCase = true)) {
@@ -383,6 +403,7 @@ class CityMapActivity : AppCompatActivity() {
                 binding.mapCityInput.setText(CityCatalog.labelOf(this, name), false)
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_CITY, name).apply()
             }
+            choosingArea = false
             container.appLog.record("MAP", "$name: downloading area $bbox (about $areaBytes bytes of map)")
             CityMapPacks.startArea(applicationContext, name, place?.country.orEmpty(), bbox) { container.appLog.record("MAP", it) }
             renderJob(CityMapPacks.jobs.value)
