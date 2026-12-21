@@ -43,8 +43,37 @@ object CityCatalog {
         cached ?: run {
             val downloaded = File(context.filesDir, FILE).takeIf { it.isFile }?.let { f -> runCatching { parse(f.readText()) }.getOrNull() }
             val bundled = runCatching { context.assets.open(FILE).bufferedReader().use { parse(it.readText()) } }.getOrDefault(emptyList())
-            (downloaded?.takeIf { it.size >= bundled.size } ?: bundled).also { cached = it }
+            withWorld(context, downloaded?.takeIf { it.size >= bundled.size } ?: bundled).also { cached = it }
         }
+    }
+
+    /**
+     * [packs] (the cities with a ready-made pack) and then every other city of the site's list
+     * (assets/world_cities.tsv: id, name, country, lat, lon), so any of them can be picked: the map
+     * moves there and an area around it is downloaded. Typing a country lists its cities.
+     */
+    private fun withWorld(context: Context, packs: List<City>): List<City> {
+        val ids = packs.map { it.id }.toHashSet()
+        val world = runCatching {
+            context.assets.open(WORLD_FILE).bufferedReader().useLines { lines ->
+                lines.mapNotNull { line ->
+                    val p = line.split('\t')
+                    if (p.size < 5) return@mapNotNull null
+                    val id = p[0].toIntOrNull() ?: return@mapNotNull null
+                    if (id in ids) return@mapNotNull null
+                    City(id, p[1], p[2], CityMapPacks.slug(p[1]), p[3].toDouble(), p[4].toDouble())
+                }.toList()
+            }
+        }.getOrDefault(emptyList())
+        return packs + world.sortedBy { it.label }
+    }
+
+    private const val WORLD_FILE = "world_cities.tsv"
+
+    /** The list's city nearest to ([lat], [lon]). */
+    fun nearest(context: Context, lat: Double, lon: Double): City? {
+        val k = Math.cos(Math.toRadians(lat))
+        return all(context).minByOrNull { c -> val dx = (c.lon - lon) * k; val dy = c.lat - lat; dx * dx + dy * dy }
     }
 
     private fun parse(text: String): List<City> = json.decodeFromString(FileBody.serializer(), text).cities
@@ -59,9 +88,10 @@ object CityCatalog {
             if (conn.responseCode != 200) return@runCatching false
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             val fresh = parse(text)
-            if (fresh.isEmpty() || fresh == cached) return@runCatching false
+            val merged = withWorld(context, fresh)
+            if (fresh.isEmpty() || merged == cached) return@runCatching false
             File(context.filesDir, FILE).writeText(text)
-            cached = fresh
+            cached = merged
             true
         } finally {
             conn.disconnect()
@@ -86,12 +116,13 @@ object CityCatalog {
         val words = Regex("[\\p{L}][\\p{L}'-]*").findAll(text).map { it.value }.toList()
         if (words.isEmpty()) return null
         val folded = words.map { fold(it) }
+        // Only cities with a map (ready-made or downloaded): the site's list has thousands of names.
         return all(context).filter { it.name.length >= 4 }.sortedByDescending { it.name.length }.firstOrNull { c ->
             val name = fold(c.name).split(Regex("[^\\p{L}'-]+")).filter { it.isNotEmpty() }
             (0..words.size - name.size).any { i ->
                 name.indices.all { folded[i + it] == name[it] } &&
                     (words[i].first().isUpperCase() || (i > 0 && folded[i - 1] in PREPOSITIONS))
-            }
+            } && (c.zipMb > 0 || CityMapPacks.isInstalled(context, c.name))
         }
     }
 
@@ -100,7 +131,7 @@ object CityCatalog {
 
     /** What a city field offers: the guide's own cities first, then every catalog city as "Name, Country". */
     fun choices(context: Context, verified: List<String>): List<String> =
-        verified + all(context).filter { c -> verified.none { it.equals(c.name, ignoreCase = true) } }.map { it.label }
+        (verified + all(context).filter { c -> verified.none { it.equals(c.name, ignoreCase = true) } }.map { it.label }).distinct()
 
     /** The city name a field's text means, null when it is no known city. */
     fun resolve(context: Context, text: String, verified: List<String>): String? {

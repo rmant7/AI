@@ -680,4 +680,12 @@
     <string name="travel_city_unknown">Для этого города пока нет офлайн-карты</string>
     <string name="travel_city_needs_map">Сначала скачайте офлайн-карту: %1$s. Гид отвечает по её местам.</string>
     <string name="travel_city_open_map">Открыть карту и скачать</string>
+    <string name="map_area_hint">Передвиньте и приблизьте карту, чтобы рамка закрыла нужный район, затем скачайте его.</string>
+    <string name="map_area_estimating">Район %1$.0f × %2$.0f км, считаю размер…</string>
+    <string name="map_area_size">Район %1$.0f × %2$.0f км · скачать около %3$.0f МБ</string>
+    <string name="map_area_too_big">Рамка шириной %1$.0f км. Приблизьте: не больше %2$.0f км.</string>
+    <string name="map_area_offline">Подключитесь к интернету, чтобы выбрать и скачать район.</string>
+    <string name="map_area_download">Скачать район</string>
+    <string name="map_area_places">Получаю места из OpenStreetMap…</string>
+    <string name="map_area_fonts">Завершаю…</string>
 </resources>

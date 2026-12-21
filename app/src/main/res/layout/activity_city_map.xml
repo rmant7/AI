@@ -9,8 +9,16 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- The area to download, over the map (no pack yet). -->
+    <ai.localstudio.app.AreaFrameView
+        android:id="@+id/mapAreaFrame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <!-- City picker and the pack's download / status row, over the top of the map. -->
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/mapTopCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"

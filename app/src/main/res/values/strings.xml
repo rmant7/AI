@@ -695,4 +695,12 @@
     <string name="travel_city_unknown">No offline map for that city yet</string>
     <string name="travel_city_needs_map">Download the offline map of %1$s first: the guide answers from its places.</string>
     <string name="travel_city_open_map">Open the map to download it</string>
+    <string name="map_area_hint">Move and zoom the map so the frame covers the area you want, then download it.</string>
+    <string name="map_area_estimating">Area %1$.0f × %2$.0f km, working out the size…</string>
+    <string name="map_area_size">Area %1$.0f × %2$.0f km · download about %3$.0f MB</string>
+    <string name="map_area_too_big">The frame is %1$.0f km across. Zoom in: up to %2$.0f km.</string>
+    <string name="map_area_offline">Connect to the internet to choose an area and download it.</string>
+    <string name="map_area_download">Download area</string>
+    <string name="map_area_places">Getting the places from OpenStreetMap…</string>
+    <string name="map_area_fonts">Finishing…</string>
 </resources>

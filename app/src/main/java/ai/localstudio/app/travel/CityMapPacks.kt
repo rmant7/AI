@@ -51,7 +51,9 @@ object CityMapPacks {
 
     @Serializable
     private data class PlacesFile(
+        val version: Int = 1,
         val city: String = "",
+        val country: String = "",
         /** When the places were taken from OpenStreetMap, "2026-12-19". */
         val built: String = "",
         val attribution: String = "",
@@ -124,6 +126,8 @@ object CityMapPacks {
         val waiting: Boolean = false,
         val error: String? = null,
         val finished: Boolean = false,
+        /** For an area: what it is doing, [PHASE_PLACES], [PHASE_MAP] or [PHASE_FONTS]; null for a ready-made pack. */
+        val phase: String? = null,
     ) {
         val running: Boolean get() = !finished && error == null
     }
@@ -164,6 +168,123 @@ object CityMapPacks {
             }.onFailure { e ->
                 log("$city: download failed: ${e.javaClass.simpleName}: ${e.message}")
                 update(key) { it.copy(error = e.message ?: e.javaClass.simpleName, waiting = false) }
+            }
+        }
+    }
+
+    const val PHASE_PLACES = "places"
+    const val PHASE_MAP = "map"
+    const val PHASE_FONTS = "fonts"
+
+    /** The world map to cut areas from (the newest Protomaps build), made once: its directories stay cached. */
+    @Volatile private var world: PmtilesExtract? = null
+
+    /** Blocking: asks for the newest build the first time. */
+    fun world(): PmtilesExtract = world ?: synchronized(this) {
+        world ?: PmtilesExtract(PmtilesExtract.latestBuildUrl()).also { world = it }
+    }
+
+    /** The biggest area offered, in km on its longer side: past that the places would not come back from OpenStreetMap. */
+    const val AREA_MAX_KM = 80.0
+
+    /** An area's width and height in km. */
+    fun areaKm(bbox: List<Double>): Pair<Double, Double> {
+        val (w, s, e, n) = bbox
+        val midLat = Math.toRadians((s + n) / 2)
+        return (e - w) * 111.32 * Math.cos(midLat) to (n - s) * 110.57
+    }
+
+    /**
+     * Starts downloading the area [bbox] (west, south, east, north) as the pack of [city], like a
+     * ready-made pack but cut on the phone: its places from OpenStreetMap first (the step that
+     * can fail when the server is busy, before the big part), then its map from the world map.
+     */
+    fun startArea(context: Context, city: String, country: String, bbox: List<Double>, log: (String) -> Unit) {
+        val app = context.applicationContext
+        val key = slug(city)
+        synchronized(_jobs) {
+            if (_jobs.value[key]?.running == true) return
+            _jobs.value = _jobs.value + (key to Job(city, phase = PHASE_PLACES))
+        }
+        scope.launch {
+            runCatching {
+                downloadArea(app, city, country, bbox,
+                    onPhase = { p -> update(key) { it.copy(phase = p, done = 0, total = -1) } },
+                    onWaiting = { w -> update(key) { it.copy(waiting = w) } },
+                ) { done, total -> update(key) { it.copy(done = done, total = total, waiting = false) } }
+            }.onSuccess {
+                log("$city: area ready, ${sizeOnDisk(app, city)} bytes, bbox $bbox")
+                update(key) { it.copy(finished = true, waiting = false) }
+            }.onFailure { e ->
+                log("$city: area download failed: ${e.javaClass.simpleName}: ${e.message}")
+                update(key) { it.copy(error = e.message ?: e.javaClass.simpleName, waiting = false) }
+            }
+        }
+    }
+
+    private const val FONT_URL = "https://raw.githubusercontent.com/protomaps/basemaps-assets/main/fonts/Noto%20Sans%20Regular/"
+    private val FONT_RANGES = listOf("0-255", "256-511", "512-767", "768-1023", "1024-1279", "1280-1535", "3328-3583", "7680-7935", "8192-8447", "8448-8703")
+
+    private fun downloadArea(
+        context: Context, city: String, country: String, bbox: List<Double>,
+        onPhase: (String) -> Unit, onWaiting: (Boolean) -> Unit, onProgress: (Long, Long) -> Unit,
+    ) {
+        val target = dir(context, city)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.part")
+        tmp.deleteRecursively()
+        tmp.mkdirs()
+        try {
+            val data = retrying(context, onWaiting) { OsmPlaces.fetch(bbox) }
+            val venues = OsmPlaces.venues(data, city, country)
+            val built = java.time.LocalDate.now().toString()
+            File(tmp, "places.json").writeText(json.encodeToString(PlacesFile.serializer(), PlacesFile(
+                city = city, country = country, built = built, attribution = "(c) OpenStreetMap contributors, ODbL",
+                bbox = bbox, venues = venues,
+            )), Charsets.UTF_8)
+
+            onPhase(PHASE_MAP)
+            val world = retrying(context, onWaiting) { world() }
+            val plan = retrying(context, onWaiting) { world.plan(bbox) }
+            world.write(plan, File(tmp, "map.pmtiles"), onProgress) { off, len -> retrying(context, onWaiting) { world.read(off, len) } }
+
+            onPhase(PHASE_FONTS)
+            val fonts = File(tmp, "fonts/$FONT")
+            fonts.mkdirs()
+            val have = target.parentFile?.listFiles()?.map { File(it, "fonts/$FONT") }
+                ?.firstOrNull { f -> FONT_RANGES.all { File(f, "$it.pbf").isFile } }
+            for (r in FONT_RANGES) {
+                val out = File(fonts, "$r.pbf")
+                val local = have?.let { File(it, "$r.pbf") }
+                if (local != null) local.copyTo(out, overwrite = true)
+                else retrying(context, onWaiting) { out.writeBytes(URL(FONT_URL + "$r.pbf").readBytes()) }
+            }
+            target.deleteRecursively()
+            if (!tmp.renameTo(target)) throw IllegalStateException("could not move the area into place")
+            cachedPlaces.remove(slug(city))
+        } catch (e: Exception) {
+            tmp.deleteRecursively()
+            throw e
+        }
+    }
+
+    /** Runs [block], again after a dropped connection, and after waiting for the internet to come back. */
+    private fun <T> retrying(context: Context, onWaiting: (Boolean) -> Unit, block: () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (e: java.io.IOException) {
+                if (!online(context)) {
+                    onWaiting(true)
+                    val deadline = System.currentTimeMillis() + OFFLINE_WAIT_MS
+                    while (!online(context) && System.currentTimeMillis() < deadline) Thread.sleep(1_000)
+                    onWaiting(false)
+                    if (!online(context)) throw java.io.IOException("no internet connection for 15 minutes")
+                    continue
+                }
+                if (++attempt >= ATTEMPTS) throw e
+                Thread.sleep(minOf(1_000L * (1L shl minOf(attempt, 5)), 30_000L))
             }
         }
     }
