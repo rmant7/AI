@@ -32,7 +32,9 @@ class AreaFrameView @JvmOverloads constructor(context: Context, attrs: Attribute
     val frame: RectF
         get() {
             val m = 24f * density
-            val top = (topInset + 16f * density).coerceAtMost(height * 0.6f)
+            // A fixed place, not under the city card's edge: the card grows and shrinks with its text, and a
+            // frame that moved with it would no longer match the size worked out for it.
+            val top = maxOf(height * 0.40f, minOf(topInset + 16f * density, height * 0.55f))
             return RectF(m, top, width - m, height - 48f * density)
         }
 

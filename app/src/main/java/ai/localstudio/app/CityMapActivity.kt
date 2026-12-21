@@ -118,7 +118,10 @@ class CityMapActivity : AppCompatActivity() {
             choosingArea = !choosingArea
             showCity(fitCamera = !choosingArea)
         }
-        binding.mapTopCard.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> binding.mapAreaFrame.topInset = v.bottom.toFloat() }
+        // Only the card's first height counts (the frame must not move when the status text changes).
+        binding.mapTopCard.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (binding.mapAreaFrame.topInset == 0f) binding.mapAreaFrame.topInset = v.bottom.toFloat()
+        }
 
         binding.mapView.onCreate(savedInstanceState)
         binding.mapView.getMapAsync { m ->
