@@ -195,7 +195,33 @@ class TravelRetriever(private val data: TravelGuideData) {
             }
             if (out.size == n) break
         }
+        // A city known only from its downloaded map (Podgorica): the map's places for families, one per kind.
+        if (out.isEmpty()) return osmKidPicks(city, n + OSM_SIGHTS)
         return out + osmSights(city, OSM_SIGHTS)
+    }
+
+    /** Whether [question] asks in general what to do or see ("What can we do with kids?"), not for one thing. */
+    fun isGeneral(question: String): Boolean = GENERAL.containsMatchIn(question.lowercase())
+
+    /**
+     * The map's places a family would go to, best known first, one per kind in [KID_ORDER] before a
+     * second of any kind: a zoo, a water park, a playground, a museum... then the best known sights.
+     */
+    fun osmKidPicks(city: String, n: Int): List<Hit> {
+        val here = data.venues.filter { it.status == OSM && it.city.equals(city, ignoreCase = true) }
+        val byKind = KID_ORDER.associateWith { kind ->
+            here.filter { it.category == kind }.sortedWith(compareByDescending<TravelVenue> { osmRank(it) + if (it.description.startsWith("Playground")) 3 else 0 }.thenBy { it.id })
+        }
+        val out = LinkedHashMap<String, TravelVenue>()
+        var round = 0
+        while (out.size < n && round < 3) {
+            for (kind in KID_ORDER) {
+                byKind[kind]?.getOrNull(round)?.let { if (out.size < n) out.putIfAbsent(it.id, it) }
+            }
+            round++
+        }
+        for (hit in osmSights(city, n)) if (out.size < n) out.putIfAbsent(hit.venue.id, hit.venue)
+        return out.values.map { Hit(it, 0.0) }
     }
 
     /** The map's [n] best known sights in [city]: museums, attractions, parks with a Wikidata entry... */
@@ -215,6 +241,11 @@ class TravelRetriever(private val data: TravelGuideData) {
         private const val OSM_SIGHTS = 5
         /** Map places that are services, not things to see or do. */
         private val SERVICE_KINDS = setOf("restaurant", "cafe", "pharmacy", "hospital")
+        /** What a family looks for first on a city map, in this order. */
+        private val KID_ORDER = listOf(
+            "zoo", "aquarium", "theme_park", "water_park", "park_playground", "indoor_play", "planetarium",
+            "museum", "entertainment_centre", "beach_open_space",
+        )
         private val SIGHT_KINDS = setOf("museum", "zoo", "aquarium", "theme_park", "water_park", "planetarium")
 
         private fun isSight(v: TravelVenue): Boolean = v.category !in SERVICE_KINDS && (
@@ -505,7 +536,7 @@ object TravelAnswerText {
      * place ("I don't have verified information...", in any language) gets
      * the retrieved places as the closest alternatives. Only text from the data is added.
      */
-    fun enrich(answer: String, retrieved: List<TravelVenue>, byId: (String) -> TravelVenue?, lang: String = "en"): String {
+    fun enrich(answer: String, retrieved: List<TravelVenue>, byId: (String) -> TravelVenue?, lang: String = "en", general: Boolean = false): String {
         val list = VERIFIED_LIST.find(answer.trim())
         if (list != null) {
             val venues = citedIds(list.groupValues[2]).map { byId(it) }
@@ -522,6 +553,12 @@ object TravelAnswerText {
                 }
                 return intro + ":\n" + venues.joinToString("\n") { placeLine(it!!, lang) }
             }
+        }
+        // A general question in a city known only from its map, and the small model refused ("I don't have
+        // verified information about a child attraction"): the map's places are the answer, no refusal first.
+        if (general && citedIds(answer).isEmpty() && retrieved.isNotEmpty() && retrieved.all { it.status == TravelRetriever.OSM }) {
+            val city = retrieved.map { it.city }.distinct().singleOrNull()
+            if (city != null) return TravelLanguage.mapHeader(city) + "\n" + retrieved.joinToString("\n") { placeLine(it, lang) }
         }
         // No venue cited: the asked thing is not in the data, in whatever language the answer says so.
         if (citedIds(answer).isEmpty() && retrieved.isNotEmpty()) {

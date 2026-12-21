@@ -41,6 +41,9 @@ object TravelLanguage {
         "lt" to "Panašios vietos (%s):",
     )
 
+    /** "In Podgorica, from the city map:", for a city known only from its downloaded map (English for now). */
+    fun mapHeader(city: String): String = "In $city, from the city map:"
+
     /** "Closest places I have in Kaunas:" in [lang]; [city] empty when the places are from several cities. */
     fun closestHeader(lang: String, city: String): String {
         val pattern = CLOSEST[lang] ?: return if (city.isEmpty()) "Closest places I have:" else "Closest places I have in $city:"

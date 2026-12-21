@@ -111,4 +111,16 @@ class TravelAnswerEnrichTest {
     fun hyphenatedCityIdsAreCitations() {
         assertEquals(listOf("cluj-napoca/osm-w123"), TravelAnswerText.citedIds("The park [cluj-napoca/osm-w123]."))
     }
+
+    @Test
+    fun mapOnlyCityGeneralQuestionGetsNoRefusal() {
+        val zoo = TravelVenue(
+            id = "podgorica/osm-w1", city = "Podgorica", category = "zoo", indoor = false, free = false, status = "osm",
+            description = "Zoo in Podgorica.", card = "[podgorica/osm-w1] City Zoo | category: zoo | Podgorica", fields = emptyList(),
+        )
+        val refusal = "I don't have verified information about a child attraction in my data, so I can't recommend places there."
+        val text = TravelAnswerText.enrich(refusal, listOf(zoo), { null }, "en", general = true)
+        org.junit.Assert.assertTrue(text, text.startsWith("In Podgorica, from the city map:\n• City Zoo"))
+        org.junit.Assert.assertFalse(text, text.contains("don't have"))
+    }
 }
