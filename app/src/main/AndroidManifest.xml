@@ -131,7 +131,8 @@
             android:name=".CityMapActivity"
             android:exported="false"
             android:label="@string/menu_city_map"
-            android:parentActivityName=".TravelGuideActivity" />
+            android:parentActivityName=".TravelGuideActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".OfflineMapsActivity"

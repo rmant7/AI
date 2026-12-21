@@ -348,7 +348,9 @@ class CityMapActivity : AppCompatActivity() {
     private fun framedArea(): List<Double>? {
         val m = map ?: return null
         val f = binding.mapAreaFrame.frame
-        if (f.width() <= 0 || f.height() <= 0) return null
+        // The keyboard open (typing a city) squeezes the screen: a frame a few lines tall is not the area meant.
+        val minSide = 120f * resources.displayMetrics.density
+        if (f.width() < minSide || f.height() < minSide) return null
         val nw = m.projection.fromScreenLocation(android.graphics.PointF(f.left, f.top))
         val se = m.projection.fromScreenLocation(android.graphics.PointF(f.right, f.bottom))
         return listOf(nw.longitude, se.latitude, se.longitude, nw.latitude)
@@ -407,7 +409,7 @@ class CityMapActivity : AppCompatActivity() {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_CITY, name).apply()
             }
             choosingArea = false
-            container.appLog.record("MAP", "$name: downloading area $bbox (about $areaBytes bytes of map)")
+            container.appLog.record("MAP", "$name: downloading area $bbox (about $areaBytes bytes of map), frame ${binding.mapAreaFrame.frame} in ${binding.mapView.width}x${binding.mapView.height}")
             CityMapPacks.startArea(applicationContext, name, place?.country.orEmpty(), bbox) { container.appLog.record("MAP", it) }
             renderJob(CityMapPacks.jobs.value)
         }
