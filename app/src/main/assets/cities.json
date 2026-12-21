@@ -60,6 +60,1946 @@
 "lon": -7.37,
 "zip_mb": 2.6,
 "places": 5
+},
+{
+"id": 295,
+"name": "Podgorica",
+"country": "Montenegro",
+"slug": "podgorica",
+"lat": 42.44,
+"lon": 19.27,
+"zip_mb": 5.0,
+"places": 406
+},
+{
+"id": 134,
+"name": "Bucharest",
+"country": "Romania",
+"slug": "bucharest",
+"lat": 44.4,
+"lon": 26.08,
+"zip_mb": 14.3,
+"places": 2761
+},
+{
+"id": 153,
+"name": "Cluj-Napoca",
+"country": "Romania",
+"slug": "cluj-napoca",
+"lat": 46.78,
+"lon": 23.56,
+"zip_mb": 8.7,
+"places": 1089
+},
+{
+"id": 371,
+"name": "Chișinău",
+"country": "Moldova",
+"slug": "chisinau",
+"lat": 47.01,
+"lon": 28.86,
+"zip_mb": 12.5,
+"places": 1341
+},
+{
+"id": 13,
+"name": "Muscat",
+"country": "Oman",
+"slug": "muscat",
+"lat": 23.61,
+"lon": 58.59,
+"zip_mb": 2.6,
+"places": 274
+},
+{
+"id": 357,
+"name": "Iași",
+"country": "Romania",
+"slug": "iasi",
+"lat": 47.16,
+"lon": 27.59,
+"zip_mb": 6.1,
+"places": 727
+},
+{
+"id": 33,
+"name": "Tbilisi",
+"country": "Georgia",
+"slug": "tbilisi",
+"lat": 41.72,
+"lon": 44.79,
+"zip_mb": 14.3,
+"places": 2038
+},
+{
+"id": 339,
+"name": "Trabzon",
+"country": "Turkey",
+"slug": "trabzon",
+"lat": 41.01,
+"lon": 39.72,
+"zip_mb": 4.8,
+"places": 495
+},
+{
+"id": 15,
+"name": "Malé",
+"country": "Maldives",
+"slug": "male",
+"lat": 4.18,
+"lon": 73.51,
+"zip_mb": 2.0,
+"places": 301
+},
+{
+"id": 334,
+"name": "Trieste",
+"country": "Italy",
+"slug": "trieste",
+"lat": 45.64,
+"lon": 13.8,
+"zip_mb": 13.7,
+"places": 914
+},
+{
+"id": 275,
+"name": "Olbia",
+"country": "Italy",
+"slug": "olbia",
+"lat": 40.91,
+"lon": 9.52,
+"zip_mb": 5.1,
+"places": 224
+},
+{
+"id": 17,
+"name": "Kuwait City",
+"country": "Kuwait",
+"slug": "kuwait-city",
+"lat": 29.38,
+"lon": 47.98,
+"zip_mb": 4.8,
+"places": 542
+},
+{
+"id": 103,
+"name": "Alexandroupoli",
+"country": "Greece",
+"slug": "alexandroupoli",
+"lat": 40.85,
+"lon": 25.87,
+"zip_mb": 2.4,
+"places": 131
+},
+{
+"id": 262,
+"name": "Malmö",
+"country": "Sweden",
+"slug": "malmo",
+"lat": 55.61,
+"lon": 13.0,
+"zip_mb": 8.9,
+"places": 1294
+},
+{
+"id": 78,
+"name": "Cairo",
+"country": "Egypt",
+"slug": "cairo",
+"lat": 30.06,
+"lon": 31.24,
+"zip_mb": 16.5,
+"places": 902
+},
+{
+"id": 323,
+"name": "Skopje",
+"country": "Republic of North Macedonia",
+"slug": "skopje",
+"lat": 41.98,
+"lon": 21.43,
+"zip_mb": 7.3,
+"places": 789
+},
+{
+"id": 132,
+"name": "Bodø",
+"country": "Norway",
+"slug": "bodo",
+"lat": 67.28,
+"lon": 14.38,
+"zip_mb": 4.9,
+"places": 140
+},
+{
+"id": 230,
+"name": "Lamezia Terme",
+"country": "Italy",
+"slug": "lamezia-terme",
+"lat": 38.96,
+"lon": 16.3,
+"zip_mb": 3.9,
+"places": 140
+},
+{
+"id": 356,
+"name": "Vilnius",
+"country": "Lithuania",
+"slug": "vilnius",
+"lat": 54.68,
+"lon": 25.28,
+"zip_mb": 15.5,
+"places": 1243
+},
+{
+"id": 232,
+"name": "Liepaja",
+"country": "Latvia",
+"slug": "liepaja",
+"lat": 56.51,
+"lon": 21.01,
+"zip_mb": 4.2,
+"places": 125
+},
+{
+"id": 343,
+"name": "Tivat",
+"country": "Montenegro",
+"slug": "tivat",
+"lat": 42.43,
+"lon": 18.7,
+"zip_mb": 4.1,
+"places": 341
+},
+{
+"id": 552,
+"name": "Ahmedabad",
+"country": "India",
+"slug": "ahmedabad",
+"lat": 23.03,
+"lon": 72.58,
+"zip_mb": 6.8,
+"places": 1054
+},
+{
+"id": 276,
+"name": "Ohrid",
+"country": "Republic of North Macedonia",
+"slug": "ohrid",
+"lat": 41.12,
+"lon": 20.8,
+"zip_mb": 3.5,
+"places": 175
+},
+{
+"id": 245,
+"name": "Memmingen",
+"country": "Germany",
+"slug": "memmingen",
+"lat": 47.99,
+"lon": 10.18,
+"zip_mb": 8.3,
+"places": 217
+},
+{
+"id": 304,
+"name": "Rimini",
+"country": "Italy",
+"slug": "rimini",
+"lat": 44.06,
+"lon": 12.57,
+"zip_mb": 7.5,
+"places": 1425
+},
+{
+"id": 34,
+"name": "Baku",
+"country": "Azerbaijan",
+"slug": "baku",
+"lat": 40.37,
+"lon": 49.84,
+"zip_mb": 6.2,
+"places": 1758
+},
+{
+"id": 30,
+"name": "Ashgabat",
+"country": "Turkmenistan",
+"slug": "ashgabat",
+"lat": 37.95,
+"lon": 58.38,
+"zip_mb": 10.1,
+"places": 440
+},
+{
+"id": 292,
+"name": "Poprad",
+"country": "Slovakia",
+"slug": "poprad",
+"lat": 49.05,
+"lon": 20.3,
+"zip_mb": 6.1,
+"places": 238
+},
+{
+"id": 159,
+"name": "Dortmund",
+"country": "Germany",
+"slug": "dortmund",
+"lat": 51.51,
+"lon": 7.47,
+"zip_mb": 20.8,
+"places": 1362
+},
+{
+"id": 370,
+"name": "Zürich",
+"country": "Switzerland",
+"slug": "zurich",
+"lat": 47.37,
+"lon": 8.54,
+"zip_mb": 19.8,
+"places": 2985
+},
+{
+"id": 208,
+"name": "Jönköping",
+"country": "Sweden",
+"slug": "jonkoping",
+"lat": 57.78,
+"lon": 14.17,
+"zip_mb": 7.2,
+"places": 220
+},
+{
+"id": 286,
+"name": "Pescara",
+"country": "Italy",
+"slug": "pescara",
+"lat": 42.46,
+"lon": 14.21,
+"zip_mb": 10.0,
+"places": 1364
+},
+{
+"id": 31,
+"name": "Amman",
+"country": "Jordan",
+"slug": "amman",
+"lat": 31.95,
+"lon": 35.93,
+"zip_mb": 8.3,
+"places": 870
+},
+{
+"id": 81,
+"name": "Ho Chi Minh",
+"country": "Vietnam",
+"slug": "ho-chi-minh",
+"lat": 10.78,
+"lon": 106.7,
+"zip_mb": 10.0,
+"places": 3596
+},
+{
+"id": 28,
+"name": "Baghdad",
+"country": "Iraq",
+"slug": "baghdad",
+"lat": 33.35,
+"lon": 44.42,
+"zip_mb": 7.6,
+"places": 3137
+},
+{
+"id": 29,
+"name": "Astana",
+"country": "Kazakhstan",
+"slug": "astana",
+"lat": 51.13,
+"lon": 71.43,
+"zip_mb": 7.5,
+"places": 781
+},
+{
+"id": 59,
+"name": "Beijing",
+"country": "China",
+"slug": "beijing",
+"lat": 39.91,
+"lon": 116.39,
+"zip_mb": 10.4,
+"places": 2298
+},
+{
+"id": 44,
+"name": "Dammam",
+"country": "Saudi Arabia",
+"slug": "dammam",
+"lat": 26.43,
+"lon": 50.1,
+"zip_mb": 5.3,
+"places": 210
+},
+{
+"id": 181,
+"name": "Graz",
+"country": "Austria",
+"slug": "graz",
+"lat": 47.07,
+"lon": 15.43,
+"zip_mb": 17.0,
+"places": 1414
+},
+{
+"id": 302,
+"name": "Rijeka",
+"country": "Croatia",
+"slug": "rijeka",
+"lat": 45.33,
+"lon": 14.43,
+"zip_mb": 6.3,
+"places": 467
+},
+{
+"id": 22,
+"name": "Doha",
+"country": "Qatar",
+"slug": "doha",
+"lat": 25.3,
+"lon": 51.53,
+"zip_mb": 7.8,
+"places": 946
+},
+{
+"id": 346,
+"name": "Tartu",
+"country": "Estonia",
+"slug": "tartu",
+"lat": 58.38,
+"lon": 26.72,
+"zip_mb": 8.7,
+"places": 336
+},
+{
+"id": 218,
+"name": "Kuressaare",
+"country": "Estonia",
+"slug": "kuressaare",
+"lat": 58.25,
+"lon": 22.49,
+"zip_mb": 4.6,
+"places": 73
+},
+{
+"id": 280,
+"name": "Plovdiv",
+"country": "Bulgaria",
+"slug": "plovdiv",
+"lat": 42.14,
+"lon": 24.75,
+"zip_mb": 5.4,
+"places": 756
+},
+{
+"id": 35,
+"name": "Yerevan",
+"country": "Armenia",
+"slug": "yerevan",
+"lat": 40.18,
+"lon": 44.51,
+"zip_mb": 10.1,
+"places": 1480
+},
+{
+"id": 213,
+"name": "Katowice",
+"country": "Poland",
+"slug": "katowice",
+"lat": 50.25,
+"lon": 19.0,
+"zip_mb": 18.1,
+"places": 1370
+},
+{
+"id": 271,
+"name": "Norrköping",
+"country": "Sweden",
+"slug": "norrkoping",
+"lat": 58.59,
+"lon": 16.19,
+"zip_mb": 7.9,
+"places": 279
+},
+{
+"id": 85,
+"name": "Guangzhou",
+"country": "China",
+"slug": "guangzhou",
+"lat": 23.13,
+"lon": 113.26,
+"zip_mb": 9.0,
+"places": 1155
+},
+{
+"id": 358,
+"name": "Växjö",
+"country": "Sweden",
+"slug": "vaxjo",
+"lat": 56.88,
+"lon": 14.81,
+"zip_mb": 6.3,
+"places": 149
+},
+{
+"id": 331,
+"name": "Thessaloniki",
+"country": "Greece",
+"slug": "thessaloniki",
+"lat": 40.63,
+"lon": 22.95,
+"zip_mb": 9.7,
+"places": 2119
+},
+{
+"id": 248,
+"name": "Madrid",
+"country": "Spain",
+"slug": "madrid",
+"lat": 40.42,
+"lon": -3.69,
+"zip_mb": 20.8,
+"places": 7835
+},
+{
+"id": 349,
+"name": "Varna",
+"country": "Bulgaria",
+"slug": "varna",
+"lat": 43.21,
+"lon": 27.92,
+"zip_mb": 6.2,
+"places": 664
+},
+{
+"id": 25,
+"name": "Bishkek",
+"country": "Kyrgyzstan",
+"slug": "bishkek",
+"lat": 42.87,
+"lon": 74.57,
+"zip_mb": 8.8,
+"places": 1159
+},
+{
+"id": 32,
+"name": "Manama",
+"country": "Bahrain",
+"slug": "manama",
+"lat": 26.0,
+"lon": 50.55,
+"zip_mb": 2.6,
+"places": 53
+},
+{
+"id": 268,
+"name": "Constanța",
+"country": "Romania",
+"slug": "constanta",
+"lat": 44.17,
+"lon": 28.64,
+"zip_mb": 5.1,
+"places": 533
+},
+{
+"id": 196,
+"name": "Hamburg",
+"country": "Germany",
+"slug": "hamburg",
+"lat": 53.55,
+"lon": 10.0,
+"zip_mb": 22.8,
+"places": 4169
+},
+{
+"id": 60,
+"name": "Zhuhai",
+"country": "China",
+"slug": "zhuhai",
+"lat": 22.28,
+"lon": 113.57,
+"zip_mb": 6.1,
+"places": 400
+},
+{
+"id": 27,
+"name": "Bandar Seri Begawan",
+"country": "Brunei",
+"slug": "bandar-seri-begawan",
+"lat": 4.92,
+"lon": 114.92,
+"zip_mb": 4.7,
+"places": 916
+},
+{
+"id": 231,
+"name": "Larnaca",
+"country": "Cyprus",
+"slug": "larnaca",
+"lat": 34.92,
+"lon": 33.63,
+"zip_mb": 4.3,
+"places": 477
+},
+{
+"id": 114,
+"name": "Antalya",
+"country": "Turkey",
+"slug": "antalya",
+"lat": 36.91,
+"lon": 30.7,
+"zip_mb": 6.5,
+"places": 1475
+},
+{
+"id": 233,
+"name": "Luxembourg",
+"country": "Luxembourg",
+"slug": "luxembourg",
+"lat": 49.61,
+"lon": 6.13,
+"zip_mb": 13.5,
+"places": 960
+},
+{
+"id": 113,
+"name": "Ankara",
+"country": "Turkey",
+"slug": "ankara",
+"lat": 39.93,
+"lon": 32.85,
+"zip_mb": 10.4,
+"places": 2828
+},
+{
+"id": 100,
+"name": "Antwerp",
+"country": "Belgium",
+"slug": "antwerp",
+"lat": 51.22,
+"lon": 4.4,
+"zip_mb": 19.5,
+"places": 2063
+},
+{
+"id": 67,
+"name": "Krabi",
+"country": "Thailand",
+"slug": "krabi",
+"lat": 8.06,
+"lon": 98.92,
+"zip_mb": 2.5,
+"places": 120
+},
+{
+"id": 84,
+"name": "Medina",
+"country": "Saudi Arabia",
+"slug": "medina",
+"lat": 24.47,
+"lon": 39.6,
+"zip_mb": 3.4,
+"places": 304
+},
+{
+"id": 18,
+"name": "Kathmandu",
+"country": "Nepal",
+"slug": "kathmandu",
+"lat": 27.72,
+"lon": 85.37,
+"zip_mb": 14.7,
+"places": 4938
+},
+{
+"id": 301,
+"name": "Reus",
+"country": "Spain",
+"slug": "reus",
+"lat": 41.16,
+"lon": 1.11,
+"zip_mb": 6.1,
+"places": 631
+},
+{
+"id": 45,
+"name": "Riyadh",
+"country": "Saudi Arabia",
+"slug": "riyadh",
+"lat": 24.65,
+"lon": 46.71,
+"zip_mb": 6.3,
+"places": 428
+},
+{
+"id": 136,
+"name": "Bratislava",
+"country": "Slovakia",
+"slug": "bratislava",
+"lat": 48.14,
+"lon": 17.11,
+"zip_mb": 12.8,
+"places": 2326
+},
+{
+"id": 220,
+"name": "Liège",
+"country": "Belgium",
+"slug": "liege",
+"lat": 50.63,
+"lon": 5.59,
+"zip_mb": 18.5,
+"places": 1286
+},
+{
+"id": 289,
+"name": "Palanga",
+"country": "Lithuania",
+"slug": "palanga",
+"lat": 55.92,
+"lon": 21.06,
+"zip_mb": 3.5,
+"places": 154
+},
+{
+"id": 163,
+"name": "Dalaman",
+"country": "Turkey",
+"slug": "dalaman",
+"lat": 36.81,
+"lon": 28.88,
+"zip_mb": 2.9,
+"places": 94
+},
+{
+"id": 227,
+"name": "Lanzarote",
+"country": "Spain",
+"slug": "lanzarote",
+"lat": 29.01,
+"lon": -13.63,
+"zip_mb": 3.3,
+"places": 219
+},
+{
+"id": 309,
+"name": "Sofia",
+"country": "Bulgaria",
+"slug": "sofia",
+"lat": 42.7,
+"lon": 23.32,
+"zip_mb": 13.5,
+"places": 3218
+},
+{
+"id": 341,
+"name": "Turku",
+"country": "Finland",
+"slug": "turku",
+"lat": 60.45,
+"lon": 22.27,
+"zip_mb": 16.6,
+"places": 1384
+},
+{
+"id": 272,
+"name": "Ostend",
+"country": "Belgium",
+"slug": "ostend",
+"lat": 51.23,
+"lon": 2.92,
+"zip_mb": 9.2,
+"places": 572
+},
+{
+"id": 548,
+"name": "Ulaanbaatar",
+"country": "Mongolia",
+"slug": "ulaanbaatar",
+"lat": 47.92,
+"lon": 106.92,
+"zip_mb": 8.6,
+"places": 1562
+},
+{
+"id": 141,
+"name": "Bern",
+"country": "Switzerland",
+"slug": "bern",
+"lat": 46.95,
+"lon": 7.45,
+"zip_mb": 12.3,
+"places": 1198
+},
+{
+"id": 291,
+"name": "Porto",
+"country": "Portugal",
+"slug": "porto",
+"lat": 41.15,
+"lon": -8.61,
+"zip_mb": 15.1,
+"places": 3543
+},
+{
+"id": 26,
+"name": "Beirut",
+"country": "Lebanon",
+"slug": "beirut",
+"lat": 33.89,
+"lon": 35.51,
+"zip_mb": 7.7,
+"places": 1641
+},
+{
+"id": 216,
+"name": "Karlovy Vary",
+"country": "Czechia",
+"slug": "karlovy-vary",
+"lat": 50.23,
+"lon": 12.87,
+"zip_mb": 7.9,
+"places": 236
+},
+{
+"id": 217,
+"name": "Karlstad",
+"country": "Sweden",
+"slug": "karlstad",
+"lat": 59.37,
+"lon": 13.5,
+"zip_mb": 7.0,
+"places": 372
+},
+{
+"id": 58,
+"name": "Hurghada",
+"country": "Egypt",
+"slug": "hurghada",
+"lat": 27.22,
+"lon": 33.83,
+"zip_mb": 3.1,
+"places": 325
+},
+{
+"id": 57,
+"name": "Chennai",
+"country": "India",
+"slug": "chennai",
+"lat": 13.08,
+"lon": 80.28,
+"zip_mb": 7.2,
+"places": 1447
+},
+{
+"id": 82,
+"name": "Shanghai",
+"country": "China",
+"slug": "shanghai",
+"lat": 31.17,
+"lon": 121.47,
+"zip_mb": 9.7,
+"places": 2166
+},
+{
+"id": 338,
+"name": "Timișoara",
+"country": "Romania",
+"slug": "timisoara",
+"lat": 45.76,
+"lon": 21.23,
+"zip_mb": 7.2,
+"places": 728
+},
+{
+"id": 98,
+"name": "Bangkok",
+"country": "Thailand",
+"slug": "bangkok",
+"lat": 13.75,
+"lon": 100.52,
+"zip_mb": 14.9,
+"places": 4447
+},
+{
+"id": 102,
+"name": "Augsburg",
+"country": "Germany",
+"slug": "augsburg",
+"lat": 48.37,
+"lon": 10.9,
+"zip_mb": 14.5,
+"places": 1282
+},
+{
+"id": 53,
+"name": "Batam",
+"country": "Indonesia",
+"slug": "batam",
+"lat": 1.11,
+"lon": 104.04,
+"zip_mb": 5.9,
+"places": 385
+},
+{
+"id": 241,
+"name": "Lugano",
+"country": "Switzerland",
+"slug": "lugano",
+"lat": 46.01,
+"lon": 8.96,
+"zip_mb": 9.8,
+"places": 722
+},
+{
+"id": 215,
+"name": "Košice",
+"country": "Slovakia",
+"slug": "kosice",
+"lat": 48.72,
+"lon": 21.25,
+"zip_mb": 10.7,
+"places": 793
+},
+{
+"id": 369,
+"name": "Zadar",
+"country": "Croatia",
+"slug": "zadar",
+"lat": 44.12,
+"lon": 15.22,
+"zip_mb": 5.2,
+"places": 431
+},
+{
+"id": 306,
+"name": "Rotterdam",
+"country": "Netherlands",
+"slug": "rotterdam",
+"lat": 51.92,
+"lon": 4.48,
+"zip_mb": 29.9,
+"places": 2067
+},
+{
+"id": 139,
+"name": "Brno",
+"country": "Czechia",
+"slug": "brno",
+"lat": 49.2,
+"lon": 16.61,
+"zip_mb": 15.0,
+"places": 1681
+},
+{
+"id": 21,
+"name": "Dushanbe",
+"country": "Tajikistan",
+"slug": "dushanbe",
+"lat": 38.57,
+"lon": 68.79,
+"zip_mb": 5.8,
+"places": 682
+},
+{
+"id": 282,
+"name": "Paderborn",
+"country": "Germany",
+"slug": "paderborn",
+"lat": 51.72,
+"lon": 8.77,
+"zip_mb": 10.8,
+"places": 553
+},
+{
+"id": 330,
+"name": "Tirana",
+"country": "Albania",
+"slug": "tirana",
+"lat": 41.33,
+"lon": 19.82,
+"zip_mb": 6.6,
+"places": 1489
+},
+{
+"id": 197,
+"name": "Hanover",
+"country": "Germany",
+"slug": "hanover",
+"lat": 52.37,
+"lon": 9.74,
+"zip_mb": 18.9,
+"places": 2330
+},
+{
+"id": 285,
+"name": "Palermo",
+"country": "Italy",
+"slug": "palermo",
+"lat": 38.12,
+"lon": 13.36,
+"zip_mb": 7.1,
+"places": 1114
+},
+{
+"id": 135,
+"name": "Belgrade",
+"country": "Serbia",
+"slug": "belgrade",
+"lat": 44.82,
+"lon": 20.47,
+"zip_mb": 14.1,
+"places": 3163
+},
+{
+"id": 210,
+"name": "Karlsruhe",
+"country": "Germany",
+"slug": "karlsruhe",
+"lat": 49.02,
+"lon": 8.4,
+"zip_mb": 15.8,
+"places": 1269
+},
+{
+"id": 187,
+"name": "Girona",
+"country": "Spain",
+"slug": "girona",
+"lat": 41.98,
+"lon": 2.82,
+"zip_mb": 8.6,
+"places": 797
+},
+{
+"id": 327,
+"name": "Split",
+"country": "Croatia",
+"slug": "split",
+"lat": 43.51,
+"lon": 16.45,
+"zip_mb": 6.6,
+"places": 894
+},
+{
+"id": 52,
+"name": "Jerusalem",
+"country": "Israel",
+"slug": "jerusalem",
+"lat": 31.78,
+"lon": 35.22,
+"zip_mb": 10.6,
+"places": 925
+},
+{
+"id": 92,
+"name": "Shenzhen",
+"country": "China",
+"slug": "shenzhen",
+"lat": 22.54,
+"lon": 114.05,
+"zip_mb": 10.7,
+"places": 765
+},
+{
+"id": 160,
+"name": "Dresden",
+"country": "Germany",
+"slug": "dresden",
+"lat": 51.05,
+"lon": 13.74,
+"zip_mb": 16.8,
+"places": 2121
+},
+{
+"id": 97,
+"name": "Macau",
+"country": "China",
+"slug": "macau",
+"lat": 22.2,
+"lon": 113.55,
+"zip_mb": 7.6,
+"places": 1002
+},
+{
+"id": 365,
+"name": "Wrocław",
+"country": "Poland",
+"slug": "wroclaw",
+"lat": 51.11,
+"lon": 17.04,
+"zip_mb": 20.1,
+"places": 2009
+},
+{
+"id": 237,
+"name": "Lappeenranta",
+"country": "Finland",
+"slug": "lappeenranta",
+"lat": 61.06,
+"lon": 28.19,
+"zip_mb": 8.6,
+"places": 224
+},
+{
+"id": 161,
+"name": "Düsseldorf",
+"country": "Germany",
+"slug": "dusseldorf",
+"lat": 51.23,
+"lon": 6.78,
+"zip_mb": 21.7,
+"places": 2701
+},
+{
+"id": 283,
+"name": "Rostock",
+"country": "Germany",
+"slug": "rostock",
+"lat": 54.08,
+"lon": 12.13,
+"zip_mb": 10.9,
+"places": 663
+},
+{
+"id": 345,
+"name": "Tallinn",
+"country": "Estonia",
+"slug": "tallinn",
+"lat": 59.44,
+"lon": 24.75,
+"zip_mb": 13.7,
+"places": 1494
+},
+{
+"id": 261,
+"name": "Montpellier",
+"country": "France",
+"slug": "montpellier",
+"lat": 43.61,
+"lon": 3.88,
+"zip_mb": 16.5,
+"places": 2148
+},
+{
+"id": 145,
+"name": "Cologne",
+"country": "Germany",
+"slug": "cologne",
+"lat": 50.94,
+"lon": 6.96,
+"zip_mb": 21.5,
+"places": 3245
+},
+{
+"id": 315,
+"name": "Saarbrücken",
+"country": "Germany",
+"slug": "saarbrucken",
+"lat": 49.23,
+"lon": 7.0,
+"zip_mb": 13.2,
+"places": 1012
+},
+{
+"id": 242,
+"name": "Luleå",
+"country": "Sweden",
+"slug": "lulea",
+"lat": 65.58,
+"lon": 22.15,
+"zip_mb": 6.6,
+"places": 209
+},
+{
+"id": 320,
+"name": "Santiago de Compostela",
+"country": "Spain",
+"slug": "santiago-de-compostela",
+"lat": 42.88,
+"lon": -8.55,
+"zip_mb": 6.6,
+"places": 961
+},
+{
+"id": 204,
+"name": "Debrecen",
+"country": "Hungary",
+"slug": "debrecen",
+"lat": 47.53,
+"lon": 21.64,
+"zip_mb": 6.8,
+"places": 322
+},
+{
+"id": 239,
+"name": "Lille",
+"country": "France",
+"slug": "lille",
+"lat": 50.63,
+"lon": 3.06,
+"zip_mb": 21.5,
+"places": 2588
+},
+{
+"id": 287,
+"name": "Pisa",
+"country": "Italy",
+"slug": "pisa",
+"lat": 43.72,
+"lon": 10.4,
+"zip_mb": 6.5,
+"places": 836
+},
+{
+"id": 164,
+"name": "Dubrovnik",
+"country": "Croatia",
+"slug": "dubrovnik",
+"lat": 42.64,
+"lon": 18.11,
+"zip_mb": 3.7,
+"places": 369
+},
+{
+"id": 364,
+"name": "Warsaw",
+"country": "Poland",
+"slug": "warsaw",
+"lat": 52.22,
+"lon": 21.03,
+"zip_mb": 31.4,
+"places": 4379
+},
+{
+"id": 174,
+"name": "Frankfurt",
+"country": "Germany",
+"slug": "frankfurt",
+"lat": 50.11,
+"lon": 8.68,
+"zip_mb": 19.0,
+"places": 3341
+},
+{
+"id": 66,
+"name": "Bengaluru",
+"country": "India",
+"slug": "bengaluru",
+"lat": 12.97,
+"lon": 77.6,
+"zip_mb": 17.7,
+"places": 5535
+},
+{
+"id": 175,
+"name": "Friedrichshafen",
+"country": "Germany",
+"slug": "friedrichshafen",
+"lat": 47.65,
+"lon": 9.48,
+"zip_mb": 8.6,
+"places": 493
+},
+{
+"id": 191,
+"name": "Gdańsk",
+"country": "Poland",
+"slug": "gdansk",
+"lat": 54.37,
+"lon": 18.63,
+"zip_mb": 14.1,
+"places": 1564
+},
+{
+"id": 260,
+"name": "Metz",
+"country": "France",
+"slug": "metz",
+"lat": 49.12,
+"lon": 6.18,
+"zip_mb": 11.1,
+"places": 921
+},
+{
+"id": 273,
+"name": "Alderney",
+"country": "United Kingdom",
+"slug": "alderney",
+"lat": 49.73,
+"lon": -2.23,
+"zip_mb": 1.8,
+"places": 25
+},
+{
+"id": 290,
+"name": "Ponta Delgada",
+"country": "Portugal",
+"slug": "ponta-delgada",
+"lat": 37.74,
+"lon": -25.67,
+"zip_mb": 3.2,
+"places": 290
+},
+{
+"id": 307,
+"name": "Ronneby",
+"country": "Sweden",
+"slug": "ronneby",
+"lat": 56.3,
+"lon": 15.28,
+"zip_mb": 3.8,
+"places": 16
+},
+{
+"id": 104,
+"name": "Athens",
+"country": "Greece",
+"slug": "athens",
+"lat": 37.98,
+"lon": 23.72,
+"zip_mb": 22.5,
+"places": 7037
+},
+{
+"id": 123,
+"name": "Budapest",
+"country": "Hungary",
+"slug": "budapest",
+"lat": 47.5,
+"lon": 19.04,
+"zip_mb": 19.8,
+"places": 4947
+},
+{
+"id": 366,
+"name": "Zweibrücken",
+"country": "Germany",
+"slug": "zweibrucken",
+"lat": 49.25,
+"lon": 7.36,
+"zip_mb": 8.5,
+"places": 281
+},
+{
+"id": 347,
+"name": "Umeå",
+"country": "Sweden",
+"slug": "umea",
+"lat": 63.83,
+"lon": 20.26,
+"zip_mb": 7.4,
+"places": 301
+},
+{
+"id": 155,
+"name": "Chambéry",
+"country": "France",
+"slug": "chambery",
+"lat": 45.57,
+"lon": 5.91,
+"zip_mb": 10.6,
+"places": 550
+},
+{
+"id": 80,
+"name": "Denpasar",
+"country": "Indonesia",
+"slug": "denpasar",
+"lat": -8.67,
+"lon": 115.22,
+"zip_mb": 11.8,
+"places": 2256
+},
+{
+"id": 112,
+"name": "Alanya",
+"country": "Turkey",
+"slug": "alanya",
+"lat": 36.54,
+"lon": 32.0,
+"zip_mb": 3.5,
+"places": 566
+},
+{
+"id": 329,
+"name": "Stockholm",
+"country": "Sweden",
+"slug": "stockholm",
+"lat": 59.33,
+"lon": 18.07,
+"zip_mb": 20.3,
+"places": 4066
+},
+{
+"id": 353,
+"name": "Venice",
+"country": "Italy",
+"slug": "venice",
+"lat": 45.44,
+"lon": 12.33,
+"zip_mb": 7.7,
+"places": 1472
+},
+{
+"id": 107,
+"name": "Aalborg",
+"country": "Denmark",
+"slug": "aalborg",
+"lat": 57.03,
+"lon": 9.92,
+"zip_mb": 10.0,
+"places": 542
+},
+{
+"id": 253,
+"name": "Malta",
+"country": "Malta",
+"slug": "malta",
+"lat": 35.917973,
+"lon": 14.409943,
+"zip_mb": 6.1,
+"places": 1173
+},
+{
+"id": 172,
+"name": "Eindhoven",
+"country": "Netherlands",
+"slug": "eindhoven",
+"lat": 51.43,
+"lon": 5.5,
+"zip_mb": 21.4,
+"places": 1039
+},
+{
+"id": 171,
+"name": "Eilat",
+"country": "Israel",
+"slug": "eilat",
+"lat": 29.56,
+"lon": 34.95,
+"zip_mb": 3.4,
+"places": 254
+},
+{
+"id": 77,
+"name": "Hanoi",
+"country": "Vietnam",
+"slug": "hanoi",
+"lat": 21.03,
+"lon": 105.85,
+"zip_mb": 12.7,
+"places": 3102
+},
+{
+"id": 368,
+"name": "Zagreb",
+"country": "Croatia",
+"slug": "zagreb",
+"lat": 45.8,
+"lon": 15.95,
+"zip_mb": 14.4,
+"places": 2052
+},
+{
+"id": 10,
+"name": "Sanaa",
+"country": "Yemen",
+"slug": "sanaa",
+"lat": 15.35,
+"lon": 44.2,
+"zip_mb": 4.8,
+"places": 1623
+},
+{
+"id": 109,
+"name": "Ancona",
+"country": "Italy",
+"slug": "ancona",
+"lat": 43.62,
+"lon": 13.52,
+"zip_mb": 4.5,
+"places": 577
+},
+{
+"id": 11,
+"name": "Phnom Penh",
+"country": "Cambodia",
+"slug": "phnom-penh",
+"lat": 11.57,
+"lon": 104.92,
+"zip_mb": 5.4,
+"places": 1313
+},
+{
+"id": 296,
+"name": "Pardubice",
+"country": "Czechia",
+"slug": "pardubice",
+"lat": 50.04,
+"lon": 15.78,
+"zip_mb": 9.3,
+"places": 418
+},
+{
+"id": 317,
+"name": "Santorini",
+"country": "Greece",
+"slug": "santorini",
+"lat": 36.41,
+"lon": 25.46,
+"zip_mb": 2.5,
+"places": 409
+},
+{
+"id": 56,
+"name": "Jaipur",
+"country": "India",
+"slug": "jaipur",
+"lat": 26.92,
+"lon": 75.87,
+"zip_mb": 4.3,
+"places": 579
+},
+{
+"id": 211,
+"name": "Kortrijk",
+"country": "Belgium",
+"slug": "kortrijk",
+"lat": 50.83,
+"lon": 3.27,
+"zip_mb": 17.9,
+"places": 494
+},
+{
+"id": 277,
+"name": "Oslo",
+"country": "Norway",
+"slug": "oslo",
+"lat": 59.91,
+"lon": 10.75,
+"zip_mb": 20.3,
+"places": 1838
+},
+{
+"id": 169,
+"name": "Esbjerg",
+"country": "Denmark",
+"slug": "esbjerg",
+"lat": 55.47,
+"lon": 8.45,
+"zip_mb": 7.0,
+"places": 304
+},
+{
+"id": 106,
+"name": "Almeria",
+"country": "Spain",
+"slug": "almeria",
+"lat": 36.84,
+"lon": -2.46,
+"zip_mb": 5.0,
+"places": 563
+},
+{
+"id": 300,
+"name": "Reykjavik",
+"country": "Iceland",
+"slug": "reykjavik",
+"lat": 64.15,
+"lon": -21.94,
+"zip_mb": 9.6,
+"places": 593
+},
+{
+"id": 124,
+"name": "Berlin",
+"country": "Germany",
+"slug": "berlin",
+"lat": 52.52,
+"lon": 13.38,
+"zip_mb": 34.0,
+"places": 9652
+},
+{
+"id": 316,
+"name": "Stuttgart",
+"country": "Germany",
+"slug": "stuttgart",
+"lat": 48.78,
+"lon": 9.18,
+"zip_mb": 18.2,
+"places": 2459
+},
+{
+"id": 332,
+"name": "Tenerife",
+"country": "Spain",
+"slug": "tenerife",
+"lat": 28.22,
+"lon": -16.59,
+"zip_mb": 3.5,
+"places": 50
+},
+{
+"id": 108,
+"name": "Aarhus",
+"country": "Denmark",
+"slug": "aarhus",
+"lat": 56.16,
+"lon": 10.21,
+"zip_mb": 12.6,
+"places": 1040
+},
+{
+"id": 140,
+"name": "Basel",
+"country": "Switzerland",
+"slug": "basel",
+"lat": 47.56,
+"lon": 7.59,
+"zip_mb": 14.9,
+"places": 1782
+},
+{
+"id": 335,
+"name": "Turin",
+"country": "Italy",
+"slug": "turin",
+"lat": 45.07,
+"lon": 7.7,
+"zip_mb": 15.0,
+"places": 3353
+},
+{
+"id": 151,
+"name": "Cagliari",
+"country": "Italy",
+"slug": "cagliari",
+"lat": 39.22,
+"lon": 9.1,
+"zip_mb": 7.1,
+"places": 960
+},
+{
+"id": 247,
+"name": "Munich",
+"country": "Germany",
+"slug": "munich",
+"lat": 48.14,
+"lon": 11.58,
+"zip_mb": 22.1,
+"places": 4577
+},
+{
+"id": 279,
+"name": "Ostrava",
+"country": "Czechia",
+"slug": "ostrava",
+"lat": 49.84,
+"lon": 18.29,
+"zip_mb": 13.8,
+"places": 675
+},
+{
+"id": 305,
+"name": "Riga",
+"country": "Latvia",
+"slug": "riga",
+"lat": 56.95,
+"lon": 24.11,
+"zip_mb": 15.5,
+"places": 1274
+},
+{
+"id": 74,
+"name": "Marrakesh",
+"country": "Morocco",
+"slug": "marrakesh",
+"lat": 31.63,
+"lon": -7.98,
+"zip_mb": 6.8,
+"places": 1138
+},
+{
+"id": 83,
+"name": "Seoul",
+"country": "South Korea",
+"slug": "seoul",
+"lat": 37.58,
+"lon": 127.0,
+"zip_mb": 21.5,
+"places": 32670
+},
+{
+"id": 201,
+"name": "Helsinki",
+"country": "Finland",
+"slug": "helsinki",
+"lat": 60.18,
+"lon": 24.93,
+"zip_mb": 24.3,
+"places": 3368
+},
+{
+"id": 209,
+"name": "Klagenfurt",
+"country": "Austria",
+"slug": "klagenfurt",
+"lat": 46.62,
+"lon": 14.3,
+"zip_mb": 9.2,
+"places": 735
+},
+{
+"id": 547,
+"name": "Thimphu",
+"country": "Bhutan",
+"slug": "thimphu",
+"lat": 27.48,
+"lon": 89.63,
+"zip_mb": 4.0,
+"places": 519
+},
+{
+"id": 179,
+"name": "Faro",
+"country": "Portugal",
+"slug": "faro",
+"lat": 37.02,
+"lon": -7.93,
+"zip_mb": 4.5,
+"places": 514
+},
+{
+"id": 257,
+"name": "Milas",
+"country": "Turkey",
+"slug": "milas",
+"lat": 37.27,
+"lon": 27.81,
+"zip_mb": 2.1,
+"places": 46
+},
+{
+"id": 70,
+"name": "Auckland",
+"country": "New Zealand",
+"slug": "auckland",
+"lat": -36.85,
+"lon": 174.78,
+"zip_mb": 18.9,
+"places": 3265
+},
+{
+"id": 87,
+"name": "Taipei",
+"country": "Taiwan",
+"slug": "taipei",
+"lat": 25.05,
+"lon": 121.53,
+"zip_mb": 21.8,
+"places": 15642
+},
+{
+"id": 88,
+"name": "Pattaya",
+"country": "Thailand",
+"slug": "pattaya",
+"lat": 12.93,
+"lon": 100.9,
+"zip_mb": 3.9,
+"places": 1396
+},
+{
+"id": 314,
+"name": "Poznań",
+"country": "Poland",
+"slug": "poznan",
+"lat": 52.4,
+"lon": 16.92,
+"zip_mb": 18.8,
+"places": 1632
+},
+{
+"id": 219,
+"name": "Linz",
+"country": "Austria",
+"slug": "linz",
+"lat": 48.3,
+"lon": 14.28,
+"zip_mb": 14.1,
+"places": 1069
+},
+{
+"id": 351,
+"name": "Valencia",
+"country": "Spain",
+"slug": "valencia",
+"lat": 39.469907,
+"lon": -0.376288,
+"zip_mb": 16.6,
+"places": 3097
+},
+{
+"id": 308,
+"name": "Salzburg",
+"country": "Austria",
+"slug": "salzburg",
+"lat": 47.8,
+"lon": 13.05,
+"zip_mb": 12.6,
+"places": 1126
+},
+{
+"id": 250,
+"name": "Mahon",
+"country": "Ireland",
+"slug": "mahon",
+"lat": 51.89,
+"lon": -8.4,
+"zip_mb": 12.6,
+"places": 719
+},
+{
+"id": 297,
+"name": "Prague",
+"country": "Czechia",
+"slug": "prague",
+"lat": 50.08,
+"lon": 14.42,
+"zip_mb": 24.4,
+"places": 4822
+},
+{
+"id": 326,
+"name": "Strasbourg",
+"country": "France",
+"slug": "strasbourg",
+"lat": 48.58,
+"lon": 7.75,
+"zip_mb": 16.5,
+"places": 1771
+},
+{
+"id": 202,
+"name": "Innsbruck",
+"country": "Austria",
+"slug": "innsbruck",
+"lat": 47.27,
+"lon": 11.39,
+"zip_mb": 9.6,
+"places": 910
+},
+{
+"id": 105,
+"name": "Alicante",
+"country": "Spain",
+"slug": "alicante",
+"lat": 38.35,
+"lon": -0.48,
+"zip_mb": 6.1,
+"places": 1194
+},
+{
+"id": 111,
+"name": "Amsterdam",
+"country": "Netherlands",
+"slug": "amsterdam",
+"lat": 52.35,
+"lon": 4.92,
+"zip_mb": 31.6,
+"places": 4128
+},
+{
+"id": 61,
+"name": "Guilin",
+"country": "China",
+"slug": "guilin",
+"lat": 25.27,
+"lon": 110.28,
+"zip_mb": 4.0,
+"places": 164
+},
+{
+"id": 162,
+"name": "Dublin",
+"country": "Ireland",
+"slug": "dublin",
+"lat": 53.34,
+"lon": -6.27,
+"zip_mb": 25.2,
+"places": 2717
+},
+{
+"id": 206,
+"name": "İzmir",
+"country": "Turkey",
+"slug": "izmir",
+"lat": 38.41,
+"lon": 27.14,
+"zip_mb": 12.2,
+"places": 2225
+},
+{
+"id": 117,
+"name": "Burgas",
+"country": "Bulgaria",
+"slug": "burgas",
+"lat": 42.5,
+"lon": 27.47,
+"zip_mb": 3.9,
+"places": 290
+},
+{
+"id": 266,
+"name": "Nuremberg",
+"country": "Germany",
+"slug": "nuremberg",
+"lat": 49.45,
+"lon": 11.08,
+"zip_mb": 15.1,
+"places": 2384
+},
+{
+"id": 178,
+"name": "Florø",
+"country": "Norway",
+"slug": "floro",
+"lat": 61.6,
+"lon": 5.02,
+"zip_mb": 4.0,
+"places": 25
+},
+{
+"id": 244,
+"name": "Mannheim",
+"country": "Germany",
+"slug": "mannheim",
+"lat": 49.49,
+"lon": 8.47,
+"zip_mb": 17.3,
+"places": 1869
+},
+{
+"id": 128,
+"name": "Barcelona",
+"country": "Spain",
+"slug": "barcelona",
+"lat": 41.38,
+"lon": 2.18,
+"zip_mb": 24.9,
+"places": 8260
 }
 ]
 }
