@@ -158,6 +158,8 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             "colombo", "sarajevo", "pristina", "prishtina", "bosnia", "herzegovina", "kosovo", "cyprus", "sri", "lanka",
         )
 
+        private val STOP = setOf("the", "of", "and", "in", "at", "de", "la", "le", "du", "des", "del")
+
         private fun words(folded: String): Set<String> = folded.split(' ').filter { it.length >= 4 && it !in GENERIC }.toSet()
 
         /**
@@ -178,13 +180,13 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             val dLon = (p.second - q.second) * 111_000 * kotlin.math.cos(Math.toRadians(p.first))
             val d2 = dLat * dLat + dLon * dLon
             if (d2 > 300.0 * 300.0) return false
-            // "Lithuanian Zoo" and "Zoo of Lithuania", 115 m apart: all name words pair up once words that share
-            // a 6-letter start count as one ("lithuanian" ~ "lithuania").
-            val wa = words(a)
-            val wb = words(b)
-            fun stem(x: String, y: String) = minOf(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x))
-            val stems = wa.isNotEmpty() && wb.isNotEmpty() && wa.all { x -> wb.any { stem(x, it) } } && wb.all { y -> wa.any { stem(it, y) } }
-            return sameWords || stems || wa.intersect(wb).isNotEmpty() || (a.contains(b) || b.contains(a))
+            // "Lithuanian Zoo" and "Zoo of Lithuania", 115 m apart: every name word (kind words too, only "of",
+            // "the"... left out) pairs up once words that share a 6-letter start count as one ("lithuanian" ~ "lithuania").
+            val ca = a.split(' ').filter { it.length >= 3 && it !in STOP }
+            val cb = b.split(' ').filter { it.length >= 3 && it !in STOP }
+            fun pair(x: String, y: String) = x == y || (minOf(x.length, y.length) >= 6 && (x.startsWith(y) || y.startsWith(x)))
+            val stems = ca.isNotEmpty() && cb.isNotEmpty() && ca.all { x -> cb.any { pair(x, it) } } && cb.all { y -> ca.any { pair(it, y) } }
+            return sameWords || stems || words(a).intersect(words(b)).isNotEmpty() || (a.contains(b) || b.contains(a))
         }
 
         const val GENERATION_TIMEOUT_MS = 120_000L
