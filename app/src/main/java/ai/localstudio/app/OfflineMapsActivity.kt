@@ -1,5 +1,6 @@
 package ai.localstudio.app
 
+import ai.localstudio.app.travel.CityCatalog
 import ai.localstudio.app.travel.CityMapPacks
 import ai.localstudio.app.travel.TravelGuideAnswerer
 import android.os.Bundle
@@ -48,7 +49,9 @@ class OfflineMapsActivity : AppCompatActivity() {
         setContentView(ScrollView(this).apply { addView(list) })
         list.applySystemBarInsets()
 
-        cities = runCatching { TravelGuideAnswerer.loadData(this).cities }.getOrDefault(emptyList())
+        // The guide's cities, then every other city whose pack is on the phone (picked from the catalog).
+        val verified = runCatching { TravelGuideAnswerer.loadData(this).cities }.getOrDefault(emptyList())
+        cities = verified + CityCatalog.all(this).map { it.name }.filter { it !in verified && CityMapPacks.isInstalled(this, it) }
         render()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

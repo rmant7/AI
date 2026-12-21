@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import ai.localstudio.app.databinding.ActivityCityMapBinding
+import ai.localstudio.app.travel.CityCatalog
 import ai.localstudio.app.travel.CityMapPacks
 import ai.localstudio.app.travel.CityMapStyle
 import ai.localstudio.app.travel.CityMapWorld
@@ -71,20 +72,37 @@ class CityMapActivity : AppCompatActivity() {
         data = loaded
         highlight = intent.getStringArrayExtra(EXTRA_HIGHLIGHT)?.toSet().orEmpty()
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        city = intent.getStringExtra(EXTRA_CITY)?.takeIf { it in loaded.cities }
-            ?: prefs.getString(PREF_CITY, null)?.takeIf { it in loaded.cities }
+        city = intent.getStringExtra(EXTRA_CITY)?.let { CityCatalog.resolve(this, it, loaded.cities) }
+            ?: prefs.getString(PREF_CITY, null)?.let { CityCatalog.resolve(this, it, loaded.cities) }
             ?: loaded.cities.first()
 
-        binding.mapCityInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, loaded.cities))
-        binding.mapCityInput.setText(city, false)
-        binding.mapCityInput.setOnItemClickListener { parent, _, position, _ ->
-            city = parent.getItemAtPosition(position) as String
+        // Pick one of the guide's cities or type any city with a pack: "Par" -> "Paris, France".
+        val field = binding.mapCityInput
+        field.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        field.threshold = 1
+        fun fill() = field.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, CityCatalog.choices(this, loaded.cities)))
+        fill()
+        field.setText(CityCatalog.labelOf(this, city), false)
+        fun pick(name: String) {
+            city = name
+            field.setText(CityCatalog.labelOf(this, name), false)
+            field.clearFocus()
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(field.windowToken, 0)
             prefs.edit().putString(PREF_CITY, city).apply()
             highlight = emptySet()
             binding.mapPlaceCard.visibility = View.GONE
             showCity(fitCamera = true)
             renderJob(CityMapPacks.jobs.value)
         }
+        field.setOnItemClickListener { parent, _, position, _ ->
+            CityCatalog.resolve(this, parent.getItemAtPosition(position) as String, loaded.cities)?.let { pick(it) }
+        }
+        field.setOnEditorActionListener { _, _, _ ->
+            val name = CityCatalog.resolve(this, field.text.toString(), loaded.cities)
+            if (name != null) pick(name) else android.widget.Toast.makeText(this, R.string.travel_city_unknown, android.widget.Toast.LENGTH_SHORT).show()
+            true
+        }
+        lifecycleScope.launch { if (withContext(Dispatchers.IO) { CityCatalog.refresh(applicationContext) }) fill() }
         binding.mapDownloadButton.setOnClickListener { onDownloadButton() }
 
         binding.mapView.onCreate(savedInstanceState)
@@ -234,6 +252,7 @@ class CityMapActivity : AppCompatActivity() {
         val focus = (osm + verified).filter { it.id in highlight }.mapNotNull { position(it) }.filter(ok)
             .ifEmpty { verified.filter { it.status != "outside_city" }.mapNotNull { position(it) }.filter(ok) }
             .ifEmpty { osm.mapNotNull { position(it) }.filter(ok) }
+            .ifEmpty { listOfNotNull(CityCatalog.byName(this, city)?.let { it.lat to it.lon }) }
         when {
             focus.isEmpty() -> Unit
             !CityMapPacks.isInstalled(this, city) && highlight.isEmpty() -> m.moveCamera(

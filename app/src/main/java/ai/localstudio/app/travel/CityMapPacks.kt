@@ -31,7 +31,8 @@ object CityMapPacks {
 
     const val FONT = "NotoSansRegular"
 
-    fun slug(city: String): String = city.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    /** "Chișinău" -> "chisinau", "Cluj-Napoca" -> "cluj-napoca": the same rule as scripts/osm_city_pack.py. */
+    fun slug(city: String): String = CityCatalog.fold(city.trim()).replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
     fun dir(context: Context, city: String): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "maps/${slug(city)}")
 

@@ -59,7 +59,9 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             }
         }
         val also = retrieved.alsoFor(reply.text)
-        val text = TravelAnswerText.enrich(TravelAnswerText.clean(reply.text), retrieved.venues.map { it.venue }, { synchronized(this) { venuesById[it] } }, TravelLanguage.detect(question))
+        val checked = TravelAnswerText.dropUnsupported(TravelAnswerText.clean(reply.text), retrieved.venues.map { it.venue })
+        if (checked.dropped > 0) container.appLog.record("TRAVEL", "dropped ${checked.dropped} answer lines naming no place from the context")
+        val text = TravelAnswerText.enrich(checked.text, retrieved.venues.map { it.venue }, { synchronized(this) { venuesById[it] } }, TravelLanguage.detect(question))
         return Reply(if (also.isEmpty()) text else text.trimEnd() + "\n\n" + also, contextText, TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
     }
 

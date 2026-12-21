@@ -1,0 +1,65 @@
+{
+"version": 1,
+"cities": [
+{
+"id": 24,
+"name": "Colombo",
+"country": "Sri Lanka",
+"slug": "colombo",
+"lat": 6.92,
+"lon": 79.83,
+"zip_mb": 7.1,
+"places": 1140
+},
+{
+"id": 212,
+"name": "Kaunas",
+"country": "Lithuania",
+"slug": "kaunas",
+"lat": 54.9,
+"lon": 23.93,
+"zip_mb": 11.7,
+"places": 678
+},
+{
+"id": 288,
+"name": "Paphos",
+"country": "Cyprus",
+"slug": "paphos",
+"lat": 34.78,
+"lon": 32.43,
+"zip_mb": 3.6,
+"places": 520
+},
+{
+"id": 310,
+"name": "Sarajevo",
+"country": "Bosnia & Herzegovina",
+"slug": "sarajevo",
+"lat": 43.87,
+"lon": 18.42,
+"zip_mb": 6.8,
+"places": 807
+},
+{
+"id": 546,
+"name": "Pristina",
+"country": "Kosovo",
+"slug": "pristina",
+"lat": 42.67,
+"lon": 21.17,
+"zip_mb": 4.7,
+"places": 971
+},
+{
+"id": 183,
+"name": "Guernsey",
+"country": "United Kingdom",
+"slug": "guernsey",
+"lat": 57.17,
+"lon": -7.37,
+"zip_mb": 2.6,
+"places": 5
+}
+]
+}

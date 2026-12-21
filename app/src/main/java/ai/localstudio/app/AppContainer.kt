@@ -3183,12 +3183,26 @@ class AppContainer private constructor(private val context: Context) {
      * + its travel LoRA), when there is one, else TravelModel ([travelGuideSeed]).
      */
     fun travelGuideAnswerSeed(repoId: String): LocalModelSeed =
-        LoraAdapters.travelGuideBase(
+        settings.travelGuideModelId?.let { id -> installedChatSeeds(repoId).firstOrNull { it.id == id } }
+            ?: LoraAdapters.travelGuideBase(
             LocalModels.SEEDS,
             settings.enabledLoraIds,
             adapterInstalled = loraStore::isInstalled,
             baseInstalled = modelStore::isInstalled,
         ) ?: travelGuideSeed(repoId)
+
+    /**
+     * Every downloaded chat model the Travel guide can answer with: catalog models and models added by
+     * their Hugging Face repo, TravelModel ([travelGuideSeed]) included. The guide gives any of them
+     * the venue cards as context; a travel adapter, when one is on for that model, is a bonus, not a need.
+     */
+    fun installedChatSeeds(repoId: String): List<LocalModelSeed> =
+        (LocalModels.SEEDS + (settings.customChatRepoIds + repoId).map { LocalModels.custom(it) })
+            .distinctBy { it.id }
+            .filter { modelStore.isInstalled(it) }
+
+    /** Whether [seed] is the small TravelModel, which reads English only and cannot route or answer general questions. */
+    fun isSmallTravelModel(repoId: String, seed: LocalModelSeed): Boolean = seed.id == travelGuideSeed(repoId).id
 
     /** Lists the repo under custom chat models (so Models shows and can delete it) and starts the download. */
     fun startTravelGuideDownload(repoId: String) {
@@ -3303,7 +3317,7 @@ class AppContainer private constructor(private val context: Context) {
                 defaultRepeatPenalty = repeatPenalty,
                 defaultMaxTokens = maxTokens,
             ).build()))
-            travelGuideGeneral = if (seed.isCustom) null else build(null, TRAVEL_GUIDE_GENERAL_MAX_OUTPUT_TOKENS, 0.0, 1.1)
+            travelGuideGeneral = if (isSmallTravelModel(repoId, seed)) null else build(null, TRAVEL_GUIDE_GENERAL_MAX_OUTPUT_TOKENS, 0.0, 1.1)
             build(systemPrompt, TRAVEL_GUIDE_MAX_OUTPUT_TOKENS, 0.0, 1.0).also {
                 travelGuideOrchestrator = it
                 travelGuideSignature = signature

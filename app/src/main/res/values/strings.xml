@@ -690,4 +690,9 @@
     <string name="chat_status_travel_adapter">travel adapter</string>
     <string name="generation_ready_title">Your answer is ready</string>
     <string name="generation_ready_text">Tap to open it.</string>
+    <string name="travel_answer_with">Answer with…</string>
+    <string name="travel_answer_with_auto">Automatic (model with the travel adapter, else TravelModel)</string>
+    <string name="travel_city_unknown">No offline map for that city yet</string>
+    <string name="travel_city_needs_map">Download the offline map of %1$s first: the guide answers from its places.</string>
+    <string name="travel_city_open_map">Open the map to download it</string>
 </resources>

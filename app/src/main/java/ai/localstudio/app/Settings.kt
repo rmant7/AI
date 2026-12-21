@@ -175,6 +175,11 @@ class Settings(context: Context) {
         set(value) = putRepoSet(KEY_HIDDEN_MODEL_IDS, value)
 
     /** [ai.localstudio.app.models.LoraAdapterSeed.id]s switched on (see the Adapters screen). */
+    /** The model the Travel guide answers with, chosen on its menu; null = automatic (see AppContainer.travelGuideAnswerSeed). */
+    var travelGuideModelId: String?
+        get() = prefs.getString("travelGuideModelId", null)
+        set(value) = prefs.edit().apply { if (value == null) remove("travelGuideModelId") else putString("travelGuideModelId", value) }.apply()
+
     var enabledLoraIds: Set<String>
         get() = repoSet(KEY_ENABLED_LORAS)
         set(value) = putRepoSet(KEY_ENABLED_LORAS, value)

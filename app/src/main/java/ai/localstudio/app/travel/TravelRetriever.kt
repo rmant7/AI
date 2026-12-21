@@ -407,7 +407,34 @@ object Bm25 {
 object TravelAnswerText {
     private val THINK_BLOCK = Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL)
     private val TURN_MARKERS = listOf("<|im_end|>", "<|endoftext|>", "<|im_start|>")
-    private val CITATION = Regex("\\[([a-z]+/[a-z0-9-]+)]")
+    // The city part can have a hyphen too ("cluj-napoca/osm-w123").
+    private val CITATION = Regex("\\[([a-z0-9-]+/[a-z0-9-]+)]")
+
+    class Checked(val text: String, val dropped: Int)
+
+    private val LIST_LINE = Regex("^\\s*(?:[-*•]|\\d+[.)])\\s+(.*)$")
+
+    /**
+     * The guide's guard against made-up places, for any model (an untrained one most of all): a list
+     * line that cites only ids that were not in the context, or cites nothing and names no place from
+     * the context, is removed. Plain sentences stay (an answer can say "I don't have that").
+     */
+    fun dropUnsupported(answer: String, context: List<TravelVenue>): Checked {
+        val ids = context.map { it.id }.toSet()
+        val names = context.map { fold(it.name.substringBefore(" (")) }.filter { it.length >= 3 }
+        var dropped = 0
+        val kept = answer.lines().filter { line ->
+            val item = LIST_LINE.find(line)?.groupValues?.get(1) ?: return@filter true
+            val cited = citedIds(item)
+            val ok = if (cited.isNotEmpty()) cited.any { it in ids } else fold(item).let { f -> names.any { f.contains(it) } }
+            if (!ok) dropped++
+            ok
+        }
+        return Checked(if (dropped == 0) answer else kept.joinToString("\n"), dropped)
+    }
+
+    private fun fold(s: String): String =
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
     /** Strips an empty Qwen think block, leaked turn markers and an attribution footer. */
     fun clean(raw: String): String {

@@ -675,4 +675,9 @@
     <string name="chat_status_travel_adapter">адаптер путеводителя</string>
     <string name="generation_ready_title">Ответ готов</string>
     <string name="generation_ready_text">Нажмите, чтобы открыть.</string>
+    <string name="travel_answer_with">Отвечать моделью…</string>
+    <string name="travel_answer_with_auto">Автоматически (модель с travel-адаптером, иначе TravelModel)</string>
+    <string name="travel_city_unknown">Для этого города пока нет офлайн-карты</string>
+    <string name="travel_city_needs_map">Сначала скачайте офлайн-карту: %1$s. Гид отвечает по её местам.</string>
+    <string name="travel_city_open_map">Открыть карту и скачать</string>
 </resources>

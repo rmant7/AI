@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import ai.localstudio.app.databinding.ActivityTravelGuideBinding
 import ai.localstudio.app.llama.GenerationKeepAliveService
 import ai.localstudio.app.models.DownloadState
+import ai.localstudio.app.travel.CityCatalog
 import ai.localstudio.app.travel.CityMapPacks
 import ai.localstudio.app.travel.TravelAnswerText
 import ai.localstudio.app.travel.TravelGuideAnswerer
@@ -84,13 +85,10 @@ class TravelGuideActivity : AppCompatActivity() {
         retriever = answerer?.retriever
 
         val prefs = getPreferences(MODE_PRIVATE)
-        binding.travelCityInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, loaded.cities))
-        city = prefs.getString(PREF_CITY, null)?.takeIf { it in loaded.cities } ?: loaded.cities.first()
-        binding.travelCityInput.setText(city, false)
+        setupCityField(loaded.cities)
+        city = prefs.getString(PREF_CITY, null)?.let { CityCatalog.resolve(this, it, loaded.cities) } ?: loaded.cities.first()
+        binding.travelCityInput.setText(city?.let { CityCatalog.labelOf(this, it) }, false)
         city?.let { warm(it) }
-        binding.travelCityInput.setOnItemClickListener { parent, _, position, _ ->
-            selectCity(parent.getItemAtPosition(position) as String)
-        }
 
         resources.getStringArray(R.array.travel_examples).forEach { example ->
             binding.travelExamples.addView(
@@ -132,7 +130,7 @@ class TravelGuideActivity : AppCompatActivity() {
         lifecycleScope.launch { container.downloads.state.collect { renderModelStatus() } }
 
         // Opened from a place on the offline map: that city, that place, asked at once.
-        val askCity = intent.getStringExtra(EXTRA_CITY)?.takeIf { it in loaded.cities }
+        val askCity = intent.getStringExtra(EXTRA_CITY)?.let { CityCatalog.resolve(this, it, loaded.cities) }
         val askId = intent.getStringExtra(EXTRA_PLACE_ID)
         if (askCity != null && askId != null) {
             city = askCity
@@ -163,10 +161,33 @@ class TravelGuideActivity : AppCompatActivity() {
     }
 
     /** One place's card as the whole context: the model answers about that place only. */
+    /**
+     * The city field: pick one of the guide's cities, or type any city that has an offline pack
+     * ("Par" -> "Paris, France"). The list grows when a newer catalog comes from the internet.
+     */
+    private fun setupCityField(verified: List<String>) {
+        val field = binding.travelCityInput
+        field.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        field.threshold = 1
+        fun fill() = field.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, CityCatalog.choices(this, verified)))
+        fill()
+        field.setOnItemClickListener { parent, _, position, _ ->
+            CityCatalog.resolve(this, parent.getItemAtPosition(position) as String, verified)?.let { selectCity(it) }
+            hideKeyboard()
+        }
+        field.setOnEditorActionListener { _, _, _ ->
+            val name = CityCatalog.resolve(this, field.text.toString(), verified)
+            if (name != null) selectCity(name) else Toast.makeText(this, R.string.travel_city_unknown, Toast.LENGTH_SHORT).show()
+            hideKeyboard()
+            true
+        }
+        lifecycleScope.launch { if (withContext(Dispatchers.IO) { CityCatalog.refresh(applicationContext) }) fill() }
+    }
+
     private fun selectCity(name: String) {
         city = name
         warm(name)
-        binding.travelCityInput.setText(name, false)
+        binding.travelCityInput.setText(CityCatalog.labelOf(this, name), false)
         getPreferences(MODE_PRIVATE).edit().putString(PREF_CITY, name).apply()
         unpin()
     }
@@ -260,22 +281,53 @@ class TravelGuideActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(Menu.NONE, MENU_ANSWER_WITH, Menu.NONE, R.string.travel_answer_with)
         UtilityMenu.inflate(this, menu)
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean =
-        UtilityMenu.handle(this, item.itemId) || super.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == MENU_ANSWER_WITH) { chooseModel(); return true }
+        return UtilityMenu.handle(this, item.itemId) || super.onOptionsItemSelected(item)
+    }
+
+    /**
+     * Any downloaded chat model can answer: the guide hands it the places it found, so a newer, better
+     * small model is tried by downloading it on Models, with no training. "Automatic" keeps the old
+     * choice (a model with its travel adapter on, else TravelModel).
+     */
+    private fun chooseModel() {
+        val data = data ?: return
+        val seeds = container.installedChatSeeds(data.modelRepo)
+        val labels = listOf(getString(R.string.travel_answer_with_auto)) + seeds.map { seed ->
+            if (container.activeLoraAdapters(seed.id).isNotEmpty()) "${seed.title} + LoRA" else seed.title
+        }
+        val current = container.settings.travelGuideModelId
+        val checked = seeds.indexOfFirst { it.id == current }.let { if (it < 0) 0 else it + 1 }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.travel_answer_with)
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
+                container.settings.travelGuideModelId = if (which == 0) null else seeds[which - 1].id
+                container.appLog.record("TRAVEL", "answer with: ${container.settings.travelGuideModelId ?: "automatic"}")
+                dialog.dismiss()
+                renderModelStatus()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
 
     private fun renderModelStatus() {
         val data = data ?: return
         val answerSeed = container.travelGuideAnswerSeed(data.modelRepo)
         // A base model + its travel adapter (see LoraAdapters.travelGuide) is installed by definition.
-        val seed = if (answerSeed.isCustom) answerSeed else null
+        val seed = if (container.isSmallTravelModel(data.modelRepo, answerSeed)) answerSeed else null
         val state = seed?.let { container.downloads.stateOf(it) } ?: DownloadState.Installed
         binding.travelQuestionLayout.hint = getString(if (seed == null) R.string.travel_question_hint_any else R.string.travel_question_hint)
         binding.travelModelStatus.text = when (state) {
-            DownloadState.Installed -> getString(R.string.travel_model_ready, if (seed == null) "${answerSeed.title} + LoRA" else answerSeed.title)
+            DownloadState.Installed -> getString(
+                R.string.travel_model_ready,
+                if (seed == null && container.activeLoraAdapters(answerSeed.id).isNotEmpty()) "${answerSeed.title} + LoRA" else answerSeed.title,
+            )
             is DownloadState.Running -> getString(R.string.travel_model_downloading, (state.progress.fraction * 100).toInt())
             is DownloadState.Resolving -> getString(R.string.travel_model_downloading, 0)
             is DownloadState.Failed -> if (looksOffline(state.message)) {
@@ -309,6 +361,19 @@ class TravelGuideActivity : AppCompatActivity() {
             selectCity(named.city)
         }
         val city = city ?: return
+        // A city from the catalog is answered from its offline pack's places: no pack, nothing to answer from.
+        if (city !in data.cities && !CityMapPacks.isInstalled(this, city)) {
+            binding.travelPlaces.removeAllViews()
+            binding.travelAnswer.text = getString(R.string.travel_city_needs_map, CityCatalog.labelOf(this, city))
+            binding.travelPlaces.addView(
+                MaterialButton(this).apply {
+                    setText(R.string.travel_city_open_map)
+                    isAllCaps = false
+                    setOnClickListener { startActivity(CityMapActivity.intent(this@TravelGuideActivity, city, emptyList())) }
+                },
+            )
+            return
+        }
         // "Kansas" read as Kaunas: the model gets "Kaunas", or it answers that it knows nothing about Kansas.
         val question = if (named != null && named.city == city && named.exact) answerer.cities.normalize(typed, named) else typed
         // The map's places are read and indexed off the main thread: on Roman's and the tester's phones it took
@@ -333,7 +398,7 @@ class TravelGuideActivity : AppCompatActivity() {
 
         binding.travelPlaces.removeAllViews()
         // Gemma + its travel adapter reads any language and anything, so only greetings get the fixed note.
-        val fullModel = !answerSeed.isCustom
+        val fullModel = !container.isSmallTravelModel(data.modelRepo, answerSeed)
         if (fullModel) {
             if (answerer.inputCheck.check(question) == TravelInputCheck.Verdict.GREETING) {
                 binding.travelAnswer.text = getString(R.string.travel_greeting, city)
@@ -513,6 +578,7 @@ class TravelGuideActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val MENU_ANSWER_WITH = 9301
         private const val PREF_CITY = "travel_city"
         private const val EXTRA_CITY = "ask_city"
         private const val EXTRA_PLACE_ID = "ask_place_id"

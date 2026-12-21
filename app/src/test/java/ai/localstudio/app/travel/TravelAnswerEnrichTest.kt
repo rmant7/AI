@@ -87,4 +87,28 @@ class TravelAnswerEnrichTest {
             TravelAnswerText.enrich(answer, listOf(bears), byId::get),
         )
     }
+
+    @Test
+    fun listLinesNamingNoContextPlaceAreDropped() {
+        val answer = "In Pristina you could visit:\n" +
+            "• Bear Sanctuary: rescued bears [pristina/bear-sanctuary]\n" +
+            "• Pristina Aquapark: slides [pristina/aquapark]\n" +
+            "• Germia Park, a big forest park\n" +
+            "• Dragon Castle, fun for kids\n" +
+            "Check hours before you go."
+        val checked = TravelAnswerText.dropUnsupported(answer, listOf(bears, park))
+        assertEquals(2, checked.dropped)
+        assertEquals(
+            "In Pristina you could visit:\n" +
+                "• Bear Sanctuary: rescued bears [pristina/bear-sanctuary]\n" +
+                "• Germia Park, a big forest park\n" +
+                "Check hours before you go.",
+            checked.text,
+        )
+    }
+
+    @Test
+    fun hyphenatedCityIdsAreCitations() {
+        assertEquals(listOf("cluj-napoca/osm-w123"), TravelAnswerText.citedIds("The park [cluj-napoca/osm-w123]."))
+    }
 }

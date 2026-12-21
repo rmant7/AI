@@ -1,0 +1,99 @@
+package ai.localstudio.app.travel
+
+import android.content.Context
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.Normalizer
+
+/**
+ * Every city an offline pack exists for: cities.json next to the packs (built by
+ * scripts/build_city_catalog.py from the site's own city list, its ids kept). A copy ships in
+ * the app's assets; a newer one is fetched from the packs' home when there is internet, so
+ * new cities show up without an app update. The city fields search it: "Par" -> Paris, France.
+ */
+object CityCatalog {
+
+    @Serializable
+    data class City(
+        val id: Int,
+        val name: String,
+        val country: String = "",
+        val slug: String,
+        val lat: Double,
+        val lon: Double,
+        @SerialName("zip_mb") val zipMb: Double = 0.0,
+        val places: Int = 0,
+    ) {
+        /** What the city fields show and accept: "Paris, France". */
+        val label: String get() = if (country.isBlank()) name else "$name, $country"
+    }
+
+    @Serializable
+    private data class FileBody(val version: Int = 1, val cities: List<City> = emptyList())
+
+    private const val FILE = "cities.json"
+    private val json = Json { ignoreUnknownKeys = true }
+    @Volatile private var cached: List<City>? = null
+
+    fun all(context: Context): List<City> = cached ?: synchronized(this) {
+        cached ?: run {
+            val downloaded = File(context.filesDir, FILE).takeIf { it.isFile }?.let { f -> runCatching { parse(f.readText()) }.getOrNull() }
+            val bundled = runCatching { context.assets.open(FILE).bufferedReader().use { parse(it.readText()) } }.getOrDefault(emptyList())
+            (downloaded?.takeIf { it.size >= bundled.size } ?: bundled).also { cached = it }
+        }
+    }
+
+    private fun parse(text: String): List<City> = json.decodeFromString(FileBody.serializer(), text).cities
+
+    /** Fetches the newest list (blocking: call off the main thread). True when it changed. */
+    fun refresh(context: Context): Boolean = runCatching {
+        val conn = URL(CityMapPacks.BASE_URL + FILE).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.setRequestProperty("User-Agent", "LocalAiStudio/0.1 (Android)")
+            if (conn.responseCode != 200) return@runCatching false
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val fresh = parse(text)
+            if (fresh.isEmpty() || fresh == cached) return@runCatching false
+            File(context.filesDir, FILE).writeText(text)
+            cached = fresh
+            true
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(false)
+
+    /** The city a typed or picked text means: "Paris, France", "paris" or "Paris". */
+    fun find(context: Context, text: String): City? {
+        val t = fold(text.trim())
+        if (t.isEmpty()) return null
+        val cities = all(context)
+        return cities.firstOrNull { fold(it.label) == t } ?: cities.firstOrNull { fold(it.name) == t }
+    }
+
+    /** By name as the rest of the app keeps it (the city's name, no country). */
+    fun byName(context: Context, name: String): City? = all(context).firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    /** What a city field offers: the guide's own cities first, then every catalog city as "Name, Country". */
+    fun choices(context: Context, verified: List<String>): List<String> =
+        verified + all(context).filter { c -> verified.none { it.equals(c.name, ignoreCase = true) } }.map { it.label }
+
+    /** The city name a field's text means, null when it is no known city. */
+    fun resolve(context: Context, text: String, verified: List<String>): String? {
+        val t = text.trim()
+        verified.firstOrNull { it.equals(t, ignoreCase = true) || fold(t).startsWith(fold(it) + ",") }?.let { return it }
+        return find(context, t)?.name
+    }
+
+    /** "Paris, France" for a catalog city, the name itself for the rest. */
+    fun labelOf(context: Context, name: String): String = byName(context, name)?.label ?: name
+
+    fun fold(s: String): String =
+        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+            .replace('ł', 'l').replace('ø', 'o').replace('đ', 'd').replace("ß", "ss").replace("æ", "ae")
+}
