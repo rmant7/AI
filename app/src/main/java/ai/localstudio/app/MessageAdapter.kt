@@ -138,6 +138,9 @@ class MessageAdapter : RecyclerView.Adapter<MessageAdapter.Holder>() {
             val engine = markwon
             val rendered = engine != null && runCatching { engine.setMarkdown(binding.bodyText, message.body) }.isSuccess
             if (!rendered) binding.bodyText.text = message.body
+            // The text stays selectable, and its links (a travel answer's places) open on a tap: a selectable
+            // TextView ignores taps on links, so the 📍 places did nothing (565).
+            binding.bodyText.movementMethod = SelectableLinks
         } else {
             binding.bodyText.text = message.body
         }
@@ -225,5 +228,30 @@ private object PlaceLinks : AbstractMarkwonPlugin() {
                 LinkResolverDef().resolve(view, link)
             }
         }
+    }
+}
+
+/** Selection as in any selectable text, plus a tap (with nothing selected) on a link opens it. */
+private object SelectableLinks : android.text.method.ArrowKeyMovementMethod() {
+    override fun onTouchEvent(widget: android.widget.TextView, buffer: android.text.Spannable, event: android.view.MotionEvent): Boolean {
+        if (event.action == android.view.MotionEvent.ACTION_UP &&
+            android.text.Selection.getSelectionStart(buffer) == android.text.Selection.getSelectionEnd(buffer)
+        ) {
+            val layout = widget.layout
+            if (layout != null) {
+                val x = event.x.toInt() - widget.totalPaddingLeft + widget.scrollX
+                val y = event.y.toInt() - widget.totalPaddingTop + widget.scrollY
+                val line = layout.getLineForVertical(y)
+                if (x >= layout.getLineLeft(line) && x <= layout.getLineRight(line)) {
+                    val offset = layout.getOffsetForHorizontal(line, x.toFloat())
+                    val link = buffer.getSpans(offset, offset, android.text.style.ClickableSpan::class.java).firstOrNull()
+                    if (link != null) {
+                        link.onClick(widget)
+                        return true
+                    }
+                }
+            }
+        }
+        return super.onTouchEvent(widget, buffer, event)
     }
 }

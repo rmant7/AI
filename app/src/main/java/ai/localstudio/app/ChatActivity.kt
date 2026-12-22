@@ -1395,7 +1395,13 @@ class ChatActivity : AppCompatActivity() {
         fun link(label: String, ids: List<String>) =
             "[$label](localai://map?city=" + android.net.Uri.encode(city) + "&ids=" + android.net.Uri.encode(ids.joinToString(",")) + ")"
         val lines = named.map { v ->
-            val where = listOfNotNull(field(v, "Address"), field(v, "Area")).distinct().joinToString(", ")
+            // The city itself ("Doha" for every place) says nothing: only a street or a district is shown.
+            // An address that is only the town ("الدوحة", from addr:city) is the city again, and so is an area equal to it.
+            val address = field(v, "Address")
+            val townOnly = address?.takeIf { a -> !a.contains(',') && a.none { it.isDigit() } && fold(a) == field(v, "Area")?.let { fold(it) } }
+            val where = listOfNotNull(address?.takeIf { it != townOnly }, field(v, "Area")).distinct()
+                .filterNot { fold(it) == fold(city) || fold(it) == fold(v.city) || (townOnly != null && fold(it) == fold(townOnly)) }
+                .joinToString(", ")
             "- " + link("📍 " + v.name.substringBefore(" ("), listOf(v.id)) + if (where.isNotEmpty()) " — $where" else ""
         }
         val all = if (named.size > 1) "\n\n" + link(getString(R.string.travel_chat_all_on_map), named.map { it.id }) else ""
