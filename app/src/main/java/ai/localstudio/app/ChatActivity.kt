@@ -1406,7 +1406,7 @@ class ChatActivity : AppCompatActivity() {
             GenerationKeepAliveService.begin(this@ChatActivity)
             val result = try {
                 withContext(Dispatchers.IO) {
-                    runCatching { answerer.answer(retrieved, question, { partial.value = it }, model) }
+                    runCatching { answerer.answer(retrieved, question, model) { partial.value = it } }
                 }
             } finally {
                 GenerationKeepAliveService.end(this@ChatActivity)

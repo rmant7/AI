@@ -517,7 +517,7 @@ class TravelGuideActivity : AppCompatActivity() {
                         }
                         val retrieved = retriever.forPrompt(route.englishQuery, city)
                         container.appLog.record("TRAVEL", "$city: ${question.length} chars, cards ${retrieved.venues.map { it.venue.id }}")
-                        withContext(Dispatchers.IO) { answerer.answer(retrieved, question, onPartial) }
+                        withContext(Dispatchers.IO) { answerer.answer(retrieved, question, onPartial = onPartial) }
                     }
                 } ?: throw IllegalStateException(getString(R.string.travel_model_missing))
                 showAnswer(TravelAnswerText.clean(reply.raw), reply.contextText, data)

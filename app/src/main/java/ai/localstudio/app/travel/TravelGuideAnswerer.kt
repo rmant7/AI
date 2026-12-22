@@ -44,8 +44,8 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
     suspend fun answer(
         retrieved: TravelRetriever.Result,
         question: String,
-        onPartial: ((String) -> Unit)? = null,
         model: ai.localstudio.app.models.LocalModelSeed? = null,
+        onPartial: ((String) -> Unit)? = null,
     ): Reply? {
         val source = container.travelGuideSource(data.modelRepo, data.systemPrompt, model) ?: return null
         val contextText = fitContext(retrieved, question, source.contextTokens)
