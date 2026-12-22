@@ -18,7 +18,10 @@ import androidx.recyclerview.widget.RecyclerView
 import ai.localstudio.app.databinding.ItemMessageBinding
 import com.google.android.material.R as MaterialR
 import com.google.android.material.color.MaterialColors
+import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
+import io.noties.markwon.MarkwonConfiguration
+import io.noties.markwon.LinkResolverDef
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -112,7 +115,7 @@ class MessageAdapter : RecyclerView.Adapter<MessageAdapter.Holder>() {
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        if (markwon == null) markwon = Markwon.create(parent.context)
+        if (markwon == null) markwon = Markwon.builder(parent.context).usePlugin(PlaceLinks).build()
         return Holder(ItemMessageBinding.inflate(LayoutInflater.from(parent.context), parent, false))
     }
 
@@ -201,6 +204,26 @@ class MessageAdapter : RecyclerView.Adapter<MessageAdapter.Holder>() {
         // every clip — adding this one too would just duplicate it on top.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             Toast.makeText(context, R.string.message_copied, Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/**
+ * "localai://map?city=Doha&ids=doha/osm-n1" links in a travel answer (see ChatActivity.placeLocations)
+ * open that place pinned on the offline map, by an explicit intent: Android 14 and later do not deliver
+ * an implicit one to the app's own unexported screens. Every other link opens as before.
+ */
+private object PlaceLinks : AbstractMarkwonPlugin() {
+    override fun configureConfiguration(builder: MarkwonConfiguration.Builder) {
+        builder.linkResolver { view, link ->
+            val uri = android.net.Uri.parse(link)
+            if (uri.scheme == "localai" && uri.host == "map") {
+                val city = uri.getQueryParameter("city").orEmpty()
+                val ids = uri.getQueryParameter("ids").orEmpty().split(',').filter { it.isNotBlank() }
+                runCatching { view.context.startActivity(CityMapActivity.intent(view.context, city, ids)) }
+            } else {
+                LinkResolverDef().resolve(view, link)
+            }
         }
     }
 }

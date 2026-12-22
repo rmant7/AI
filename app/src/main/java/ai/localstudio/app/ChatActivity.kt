@@ -1377,6 +1377,31 @@ class ChatActivity : AppCompatActivity() {
         return true
     }
 
+    /**
+     * Where each place the answer names is, taken from the map data, not the model (so it cannot be made
+     * up): its address or area when the card has one, and a link that opens it pinned on the offline map.
+     * Empty when the answer names none of them.
+     */
+    private fun placeLocations(answer: String, retrieved: ai.localstudio.app.travel.TravelRetriever.Result, city: String): String {
+        fun fold(t: String) = ai.localstudio.app.travel.CityCatalog.fold(t)
+        val text = fold(answer)
+        val named = retrieved.venues.map { it.venue }
+            .filter { v -> fold(v.name.substringBefore(" (")).let { it.length >= 4 && text.contains(it) } }
+            .distinctBy { it.id }
+        if (named.isEmpty()) return ""
+        fun field(v: ai.localstudio.app.travel.TravelVenue, key: String) = v.card.lineSequence()
+            .firstOrNull { it.startsWith("$key: ") }?.substringAfter(": ")?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals("UNKNOWN", ignoreCase = true) }
+        fun link(label: String, ids: List<String>) =
+            "[$label](localai://map?city=" + android.net.Uri.encode(city) + "&ids=" + android.net.Uri.encode(ids.joinToString(",")) + ")"
+        val lines = named.map { v ->
+            val where = listOfNotNull(field(v, "Address"), field(v, "Area")).distinct().joinToString(", ")
+            "- " + link("📍 " + v.name.substringBefore(" ("), listOf(v.id)) + if (where.isNotEmpty()) " — $where" else ""
+        }
+        val all = if (named.size > 1) "\n\n" + link(getString(R.string.travel_chat_all_on_map), named.map { it.id }) else ""
+        return "\n\n**" + getString(R.string.travel_chat_where) + "**\n\n" + lines.joinToString("\n") + all
+    }
+
     /** Answers [question] from the [retrieved] venue cards with the travel model, in a new assistant bubble. */
     private fun runTravelTurn(
         answerer: ai.localstudio.app.travel.TravelGuideAnswerer,
@@ -1425,6 +1450,7 @@ class ChatActivity : AppCompatActivity() {
                             // The bubble reads Markdown, where one line break joins the lines: each place keeps its own line.
                             ai.localstudio.app.travel.TravelAnswerText.withoutCitations(ai.localstudio.app.travel.TravelAnswerText.clean(it.raw))
                                 .replace(Regex(" *\n(?!\n)"), "  \n")
+                                .let { text -> text + placeLocations(text, retrieved, city) }
                         }?.ifBlank { null } ?: getString(if (reply == null) R.string.travel_model_missing else R.string.chat_empty_answer)
                         val ms = System.currentTimeMillis() - startedAt
                         container.appLog.record("TRAVEL_CHAT", "done in $ms ms")

@@ -691,4 +691,6 @@
     <string name="map_area_new">Другой район</string>
     <string name="map_area_cancel">Отмена</string>
     <string name="travel_model_too_big">Модели нужно около %1$s свободной памяти, а сейчас свободно только %2$s. Выберите другую скачанную модель для ответа или закройте другие приложения и спросите снова.</string>
+    <string name="travel_chat_where">Где это</string>
+    <string name="travel_chat_all_on_map">Показать все на карте</string>
 </resources>
