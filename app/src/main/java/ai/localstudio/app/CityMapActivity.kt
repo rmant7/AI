@@ -87,7 +87,7 @@ class CityMapActivity : AppCompatActivity() {
         // Pick one of the guide's cities or type any city with a pack: "Par" -> "Paris, France".
         val field = binding.mapCityInput
         field.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        field.threshold = 1
+        field.asCityField()
         fun fill() = field.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, CityCatalog.choices(this, loaded.cities)))
         fill()
         field.setText(CityCatalog.labelOf(this, city), false)

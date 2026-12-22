@@ -168,7 +168,7 @@ class TravelGuideActivity : AppCompatActivity() {
     private fun setupCityField(verified: List<String>) {
         val field = binding.travelCityInput
         field.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        field.threshold = 1
+        field.asCityField()
         fun fill() = field.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, CityCatalog.choices(this, verified)))
         fill()
         field.setOnItemClickListener { parent, _, position, _ ->
