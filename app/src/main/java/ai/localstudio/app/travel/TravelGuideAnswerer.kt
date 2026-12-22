@@ -41,8 +41,13 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
     class Reply(val raw: String, val contextText: String, val timing: String?)
 
     /** Null when the model is not installed. [onPartial] gets the cleaned text so far, citations removed. */
-    suspend fun answer(retrieved: TravelRetriever.Result, question: String, onPartial: ((String) -> Unit)? = null): Reply? {
-        val source = container.travelGuideSource(data.modelRepo, data.systemPrompt) ?: return null
+    suspend fun answer(
+        retrieved: TravelRetriever.Result,
+        question: String,
+        onPartial: ((String) -> Unit)? = null,
+        model: ai.localstudio.app.models.LocalModelSeed? = null,
+    ): Reply? {
+        val source = container.travelGuideSource(data.modelRepo, data.systemPrompt, model) ?: return null
         val contextText = fitContext(retrieved, question, source.contextTokens)
         val marker = "asking #" + System.nanoTime()
         container.appLog.record("TRAVEL", marker)

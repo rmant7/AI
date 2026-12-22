@@ -705,4 +705,5 @@
     <string name="map_area_fonts">Finishing…</string>
     <string name="map_area_new">New area</string>
     <string name="map_area_cancel">Cancel</string>
+    <string name="travel_model_too_big">The model needs about %1$s of free memory, and only %2$s is free right now. Pick another downloaded model to answer with, or close other apps and ask again.</string>
 </resources>

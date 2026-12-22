@@ -231,12 +231,29 @@ class TravelGuideActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 container.appLog.record("TRAVEL", "FAILED: ${e.javaClass.simpleName}: ${e.message}")
-                binding.travelAnswer.text = getString(R.string.chat_compare_generic_error, e.message ?: e.toString())
+                showFailure(e)
             } finally {
                 GenerationKeepAliveService.end(app)
                 setBusy(false)
             }
         }
+    }
+
+    /**
+     * A failed answer, said plainly. A model too big for the memory free right now (Roman's phone: Gemma
+     * needs ~7.6 GB, ~2.9 GB was free) gets the list of downloaded models to answer with instead, so the
+     * person picks one, rather than an error or a smaller model chosen for them.
+     */
+    private fun showFailure(e: Exception) {
+        val text = e.message ?: e.toString()
+        if (!text.contains("Insufficient RAM")) {
+            binding.travelAnswer.text = getString(R.string.chat_compare_generic_error, text)
+            return
+        }
+        val need = Regex("needs ~([0-9.]+ GB)").find(text)?.groupValues?.get(1) ?: "?"
+        val free = Regex("only ~([0-9.]+ GB)").find(text)?.groupValues?.get(1) ?: "?"
+        binding.travelAnswer.text = getString(R.string.travel_model_too_big, need, free)
+        chooseModel()
     }
 
     /** The card's known facts (no header, About, unknowns, coordinates or bookkeeping lines). */
@@ -460,7 +477,7 @@ class TravelGuideActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 container.appLog.record("TRAVEL", "FAILED: ${e.javaClass.simpleName}: ${e.message}")
-                binding.travelAnswer.text = getString(R.string.chat_compare_generic_error, e.message ?: e.toString())
+                showFailure(e)
             } finally {
                 GenerationKeepAliveService.end(app)
                 setBusy(false)
@@ -515,7 +532,7 @@ class TravelGuideActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 container.appLog.record("TRAVEL", "FAILED: ${e.javaClass.simpleName}: ${e.message}")
-                binding.travelAnswer.text = getString(R.string.chat_compare_generic_error, e.message ?: e.toString())
+                showFailure(e)
             } finally {
                 GenerationKeepAliveService.end(app)
                 setBusy(false)

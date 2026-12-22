@@ -51,10 +51,9 @@ class OfflineMapsActivity : AppCompatActivity() {
 
         // The guide's cities, then every other city whose pack is on the phone (picked from the catalog).
         val verified = runCatching { TravelGuideAnswerer.loadData(this).cities }.getOrDefault(emptyList())
-        // Downloaded packs by folder name, not one file check per city of the list (thousands).
-        val folders = CityMapPacks.dir(this, "x").parentFile?.list()?.toHashSet().orEmpty()
-        cities = verified + CityCatalog.all(this).map { it.name }.distinct()
-            .filter { it !in verified && CityMapPacks.slug(it) in folders && CityMapPacks.isInstalled(this, it) }
+        // Every map on the phone, by its folder: the areas downloaded from the map too (Roman saw only the five).
+        val verifiedSlugs = verified.map { CityMapPacks.slug(it) }.toSet()
+        cities = verified + CityMapPacks.installedAreas(this).filter { CityMapPacks.slug(it) !in verifiedSlugs }
         render()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

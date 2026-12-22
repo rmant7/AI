@@ -75,6 +75,29 @@ object CityMapPacks {
         return json.decodeFromString(PlacesFile.serializer(), file.readText(Charsets.UTF_8)).venues.also { cachedPlaces[key] = it }
     }
 
+    private val areaNames = HashMap<String, String>()
+
+    /**
+     * Every map on the phone by its name ("Sochi", "Cairo"), the five guide cities' packs and the areas
+     * downloaded from the map alike, read from the folders themselves: the Offline maps page and the
+     * chat must not depend on the name being in a city list.
+     */
+    @Synchronized
+    fun installedAreas(context: Context): List<String> {
+        val root = dir(context, "x").parentFile ?: return emptyList()
+        return root.listFiles().orEmpty().filter { it.isDirectory && File(it, "map.pmtiles").isFile && File(it, "places.json").isFile }
+            .map { folder ->
+                areaNames.getOrPut(folder.name) {
+                    val head = File(folder, "places.json").inputStream().use { input ->
+                        val buf = ByteArray(2000)
+                        String(buf, 0, input.read(buf).coerceAtLeast(0), Charsets.UTF_8)
+                    }
+                    Regex("\"city\"\\s*:\\s*\"([^\"]+)\"").find(head)?.groupValues?.get(1)?.takeIf { slug(it) == folder.name }
+                        ?: folder.name.split('-').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+                }
+            }.sorted()
+    }
+
     /** The pack's map area (west, south, east, north), null when the pack is not downloaded. */
     fun bbox(context: Context, city: String): List<Double>? {
         val file = File(dir(context, city), "places.json")

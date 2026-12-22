@@ -3224,6 +3224,17 @@ class AppContainer private constructor(private val context: Context) {
         return lastCandidates.isNotEmpty() && lastCandidates.all { it.model.id.startsWith(seed.id) }
     }
 
+    /**
+     * The downloaded model the chat answers with right now (Qwen, LFM, Gemma without the adapter...),
+     * null when the chat runs on a cloud model. The chat gives it a downloaded area's places the way
+     * the Travel guide does: Roman asked about Sochi with Qwen 0.8B and the model got only his question.
+     */
+    fun chatLocalSeed(repoId: String): LocalModelSeed? {
+        orchestrator()
+        val first = lastCandidates.firstOrNull() ?: return null
+        return installedChatSeeds(repoId).filter { first.model.id.startsWith(it.id) }.maxByOrNull { it.id.length }
+    }
+
     fun chatUsesTravelModel(repoId: String): Boolean {
         orchestrator()
         val id = travelGuideSeed(repoId).id
@@ -3276,8 +3287,8 @@ class AppContainer private constructor(private val context: Context) {
      * sampling is greedy with no repeat penalty, as in its evaluation.
      * Call off the main thread: building may first free memory.
      */
-    fun travelGuideSource(repoId: String, systemPrompt: String): TravelGuideSource? {
-        val seed = travelGuideAnswerSeed(repoId)
+    fun travelGuideSource(repoId: String, systemPrompt: String, model: LocalModelSeed? = null): TravelGuideSource? {
+        val seed = model ?: travelGuideAnswerSeed(repoId)
         if (!modelStore.isInstalled(seed)) return null
         if (seed.isCustom && repoId !in settings.customChatRepoIds) addCustomModel(repoId, ModelPurpose.CHAT)
         val entry = localRegistry(ModelPurpose.CHAT).find(seed.id)

@@ -1237,7 +1237,9 @@ class ChatActivity : AppCompatActivity() {
     private fun sendTravel(text: String, history: List<ConversationTurn>): Boolean {
         val data = runCatching { ai.localstudio.app.travel.TravelGuideAnswerer.loadData(this) }.getOrNull() ?: return false
         if (!container.chatUsesTravelModel(data.modelRepo)) {
-            return container.chatUsesTravelAdapter(data.modelRepo) && sendTravelFullModel(text, history, data)
+            if (container.chatUsesTravelAdapter(data.modelRepo)) return sendTravelFullModel(text, history, data)
+            val seed = container.chatLocalSeed(data.modelRepo) ?: return false
+            return sendTravelAnyModel(text, history, data, seed)
         }
         val answerer = travelAnswerer ?: ai.localstudio.app.travel.TravelGuideAnswerer(container, data).also { travelAnswerer = it }
         val direct = answerer.cities.find(text)
@@ -1278,6 +1280,59 @@ class ChatActivity : AppCompatActivity() {
     }
 
     /**
+     * The city or downloaded area [text] is about: one of the guide's cities, or a map downloaded on
+     * the phone ("what to do with kids in Sochi?"), named in the message or earlier in the conversation.
+     */
+    private fun travelCityOf(text: String, history: List<ConversationTurn>, answerer: ai.localstudio.app.travel.TravelGuideAnswerer): String? {
+        fun named(t: String): String? = answerer.cities.find(t)?.city ?: run {
+            val areas = ai.localstudio.app.travel.CityMapPacks.installedAreas(this)
+            val folded = ai.localstudio.app.travel.CityCatalog.fold(t)
+            // The longest name first: "Sri Jayawardenepura Kotte" before "Kotte".
+            areas.sortedByDescending { it.length }.firstOrNull { area ->
+                Regex("(^|[^\\p{L}])" + Regex.escape(ai.localstudio.app.travel.CityCatalog.fold(area)) + "($|[^\\p{L}])").containsMatchIn(folded)
+            } ?: ai.localstudio.app.travel.CityCatalog.mentioned(this, t)?.name
+                ?.takeIf { ai.localstudio.app.travel.CityMapPacks.isInstalled(this, it) }
+        }
+        return named(text) ?: history.asReversed().filter { it.role == Message.ROLE_USER }.firstNotNullOfOrNull { named(it.text) }
+    }
+
+    /**
+     * The chat's turn on any downloaded model (Qwen, LFM, Gemma without the adapter...) when the message
+     * is about a guide city or a downloaded area: the places found there go to that same model as context,
+     * the Travel guide's way, so it answers from them. Roman asked about Sochi with Qwen 0.8B and got his
+     * question back: the model had been sent the question alone. Anything else is an ordinary chat turn.
+     */
+    private fun sendTravelAnyModel(
+        text: String,
+        history: List<ConversationTurn>,
+        data: ai.localstudio.app.travel.TravelGuideData,
+        seed: ai.localstudio.app.models.LocalModelSeed,
+    ): Boolean {
+        val answerer = travelAnswerer ?: ai.localstudio.app.travel.TravelGuideAnswerer(container, data).also { travelAnswerer = it }
+        val city = travelCityOf(text, history, answerer) ?: return false
+        val startedAt = System.currentTimeMillis()
+        generationJob = lifecycleScope.launch {
+            val retriever = withContext(Dispatchers.Default) { answerer.retrieverFor(city) }
+            val topic = retriever.offTopic(text, city)
+            val retrieved = if (topic == null) withContext(Dispatchers.Default) { retriever.forPrompt(text, city) } else null
+            if (retrieved == null || retrieved.venues.isEmpty() || stoppedByUser) {
+                container.appLog.record("TRAVEL_CHAT", "$city: ${topic?.let { "off-topic ($it)" } ?: "no places found"}, ordinary chat turn (${seed.title})")
+                if (stoppedByUser) {
+                    stoppedByUser = false
+                    isGenerating = false
+                    setBusy(false)
+                } else {
+                    sendChat(text, history, emptyList(), NodeValue.Empty)
+                }
+                return@launch
+            }
+            container.appLog.record("TRAVEL_CHAT", "$city: ${text.length} chars, cards ${retrieved.venues.map { it.venue.id }} (${seed.title})")
+            runTravelTurn(answerer, retrieved, text, city, startedAt, seed)
+        }
+        return true
+    }
+
+    /**
      * The chat's turn when its model is Gemma with the travel adapter on, and
      * the message (or the conversation) names one of the guide's cities, in
      * any language: Roman asked "children's attractions in Kaunas" in Russian
@@ -1296,7 +1351,8 @@ class ChatActivity : AppCompatActivity() {
         val startedAt = System.currentTimeMillis()
         generationJob = lifecycleScope.launch {
             val route = withContext(Dispatchers.IO) { runCatching { answerer.route(text, match.city) }.getOrNull() }
-            val places = route as? ai.localstudio.app.travel.TravelGuideAnswerer.Route.Places
+            // No answer from the sorting call (Paphos, 20 Dec: "not about places (null)"): search with the question as asked.
+            val places = (route ?: ai.localstudio.app.travel.TravelGuideAnswerer.Route.Places(text)) as? ai.localstudio.app.travel.TravelGuideAnswerer.Route.Places
             if (places == null || stoppedByUser) {
                 container.appLog.record("TRAVEL_CHAT", "${match.city}: not about places (${route?.javaClass?.simpleName}), ordinary chat turn")
                 if (stoppedByUser) {
@@ -1328,6 +1384,7 @@ class ChatActivity : AppCompatActivity() {
         question: String,
         city: String,
         startedAt: Long,
+        model: ai.localstudio.app.models.LocalModelSeed? = null,
     ) {
 
         generationJob = lifecycleScope.launch {
@@ -1349,7 +1406,7 @@ class ChatActivity : AppCompatActivity() {
             GenerationKeepAliveService.begin(this@ChatActivity)
             val result = try {
                 withContext(Dispatchers.IO) {
-                    runCatching { answerer.answer(retrieved, question) { partial.value = it } }
+                    runCatching { answerer.answer(retrieved, question, { partial.value = it }, model) }
                 }
             } finally {
                 GenerationKeepAliveService.end(this@ChatActivity)
