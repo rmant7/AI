@@ -1422,7 +1422,9 @@ class ChatActivity : AppCompatActivity() {
                 result
                     .onSuccess { reply ->
                         val body = reply?.let {
+                            // The bubble reads Markdown, where one line break joins the lines: each place keeps its own line.
                             ai.localstudio.app.travel.TravelAnswerText.withoutCitations(ai.localstudio.app.travel.TravelAnswerText.clean(it.raw))
+                                .replace(Regex(" *\n(?!\n)"), "  \n")
                         }?.ifBlank { null } ?: getString(if (reply == null) R.string.travel_model_missing else R.string.chat_empty_answer)
                         val ms = System.currentTimeMillis() - startedAt
                         container.appLog.record("TRAVEL_CHAT", "done in $ms ms")

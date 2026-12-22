@@ -48,6 +48,10 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
         onPartial: ((String) -> Unit)? = null,
     ): Reply? {
         val source = container.travelGuideSource(data.modelRepo, data.systemPrompt, model) ?: return null
+        // One real place mapped twice ("National Museum of Qatar" and "Qatar National Museum Complex", next to each other): once.
+        val retrieved = retrieved.copy(venues = retrieved.venues.fold(emptyList()) { kept, hit ->
+            if (kept.any { sameRealPlace(it.venue, hit.venue) }) kept else kept + hit
+        })
         val contextText = fitContext(retrieved, question, source.contextTokens)
         val marker = "asking #" + System.nanoTime()
         container.appLog.record("TRAVEL", marker)

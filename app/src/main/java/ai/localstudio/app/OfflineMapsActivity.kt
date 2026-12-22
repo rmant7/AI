@@ -46,8 +46,9 @@ class OfflineMapsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
-        setContentView(ScrollView(this).apply { addView(list) })
-        list.applySystemBarInsets()
+        // The insets on the scrolling view, not the list: the list keeps its margins, and the cards no longer
+        // scroll under the status bar.
+        setContentView(ScrollView(this).apply { addView(list); applySystemBarInsets() })
 
         // The guide's cities, then every other city whose pack is on the phone (picked from the catalog).
         val verified = runCatching { TravelGuideAnswerer.loadData(this).cities }.getOrDefault(emptyList())

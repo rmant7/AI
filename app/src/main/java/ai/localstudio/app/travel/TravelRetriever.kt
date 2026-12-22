@@ -498,14 +498,14 @@ object TravelAnswerText {
     private val FIRST_SENTENCE = Regex("""^(.+?[a-z0-9)]{2}[.!?])(\s|$)""", RegexOption.DOT_MATCHES_ALL)
 
     /** "• Name: first sentence of its verified description [id]". */
-    fun placeLine(venue: TravelVenue, lang: String = "en"): String {
+    fun placeLine(venue: TravelVenue, lang: String = "en", tagMap: Boolean = true): String {
         var d = venue.description.trim()
         // A map place's description is whatever its OpenStreetMap entry says, often in the local language
         // (a Lithuanian paragraph in an English answer): then just the kind of place.
         if (venue.status == TravelRetriever.OSM && lang == "en" && !looksEnglish(d)) d = kindLine(venue)
         val first = venue.short[lang] ?: (FIRST_SENTENCE.find(d)?.groupValues?.get(1) ?: d).take(220)
         // A map place is said to be one: only our checked places are "verified".
-        val from = if (venue.status == TravelRetriever.OSM) " (OpenStreetMap)" else ""
+        val from = if (venue.status == TravelRetriever.OSM && tagMap) " (OpenStreetMap)" else ""
         return if (first.isEmpty()) "• ${venue.name}$from [${venue.id}]" else "• ${venue.name}: $first$from [${venue.id}]"
     }
 
@@ -536,6 +536,22 @@ object TravelAnswerText {
      * place ("I don't have verified information...", in any language) gets
      * the retrieved places as the closest alternatives. Only text from the data is added.
      */
+    /**
+     * One "• place" line each; when every place is from the city map, "(OpenStreetMap)" is said once
+     * under the list, not after every place.
+     */
+    fun placeLines(venues: List<TravelVenue>, lang: String = "en"): String {
+        val allMap = venues.isNotEmpty() && venues.all { it.status == TravelRetriever.OSM }
+        val lines = venues.joinToString("\n") { placeLine(it, lang, tagMap = !allMap) }
+        return if (allMap) "$lines\n(All from OpenStreetMap, not checked by hand.)" else lines
+    }
+
+    /** Whether [answer] names one of [venues] (by name, no "[id]" needed: a general model seldom cites ids). */
+    fun namesAny(answer: String, venues: List<TravelVenue>): Boolean {
+        val f = fold(answer)
+        return venues.any { v -> fold(v.name.substringBefore(" (")).let { it.length >= 4 && f.contains(it) } }
+    }
+
     fun enrich(answer: String, retrieved: List<TravelVenue>, byId: (String) -> TravelVenue?, lang: String = "en", general: Boolean = false): String {
         val list = VERIFIED_LIST.find(answer.trim())
         if (list != null) {
@@ -551,20 +567,22 @@ object TravelAnswerText {
                 } else {
                     list.groupValues[1]
                 }
-                return intro + ":\n" + venues.joinToString("\n") { placeLine(it!!, lang) }
+                return intro + ":\n" + placeLines(venues.map { it!! }, lang)
             }
         }
         // A general question in a city known only from its map, and the small model refused ("I don't have
         // verified information about a child attraction"): the map's places are the answer, no refusal first.
+        // A model that names places without "[ids]" (Qwen, LFM in the chat) answered from the context: its words stay.
+        if (citedIds(answer).isEmpty() && namesAny(answer, retrieved)) return answer
         if (general && citedIds(answer).isEmpty() && retrieved.isNotEmpty() && retrieved.all { it.status == TravelRetriever.OSM }) {
             val city = retrieved.map { it.city }.distinct().singleOrNull()
-            if (city != null) return TravelLanguage.mapHeader(city) + "\n" + retrieved.joinToString("\n") { placeLine(it, lang) }
+            if (city != null) return TravelLanguage.mapHeader(city) + "\n" + placeLines(retrieved, lang)
         }
         // No venue cited: the asked thing is not in the data, in whatever language the answer says so.
         if (citedIds(answer).isEmpty() && retrieved.isNotEmpty()) {
             val city = retrieved.map { it.city }.distinct().singleOrNull()
             return answer.trimEnd() + "\n\n" + TravelLanguage.closestHeader(lang, city.orEmpty()) + "\n" +
-                retrieved.joinToString("\n") { placeLine(it, lang) }
+                placeLines(retrieved, lang)
         }
         return answer
     }
