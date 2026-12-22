@@ -3329,7 +3329,9 @@ class AppContainer private constructor(private val context: Context) {
                 defaultMaxTokens = maxTokens,
             ).build()))
             travelGuideGeneral = if (isSmallTravelModel(repoId, seed)) null else build(null, TRAVEL_GUIDE_GENERAL_MAX_OUTPUT_TOKENS, 0.0, 1.1)
-            build(systemPrompt, TRAVEL_GUIDE_MAX_OUTPUT_TOKENS, 0.0, 1.0).also {
+            // A model not trained on the guide loops on greedy text with no penalty ("yes, it is a museum." x14).
+            val repeat = if (systemPrompt == ai.localstudio.app.travel.TravelGuideAnswerer.PLAIN_PROMPT) 1.15 else 1.0
+            build(systemPrompt, TRAVEL_GUIDE_MAX_OUTPUT_TOKENS, 0.0, repeat).also {
                 travelGuideOrchestrator = it
                 travelGuideSignature = signature
             }

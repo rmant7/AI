@@ -57,7 +57,7 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
         val retrieved = retrieved.copy(venues = retrieved.venues.fold(emptyList()) { kept, hit ->
             if (kept.any { sameRealPlace(it.venue, hit.venue) }) kept else kept + hit
         })
-        val contextText = fitContext(retrieved, question, source.contextTokens)
+        val contextText = if (plain) plainContext(retrieved) else fitContext(retrieved, question, source.contextTokens)
         val marker = "asking #" + System.nanoTime()
         container.appLog.record("TRAVEL", marker)
         val reply = container.heavyOperations.track {
@@ -117,6 +117,20 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             }
         }
         return Reply(reply.text, "(general question: no venue data)", TravelTiming.summary(container.appLog.readAll().substringAfterLast(marker, "")))
+    }
+
+    /**
+     * The places for a model not trained on the guide: one short line each, by name ("- Lithuanian Zoo: ...").
+     * The full cards start with "[kaunas/lithuanian-zoo]": Qwen 0.8B answered with those ids, which the
+     * answer loses when ids are taken out (": yes, it is a museum."), then looped on them.
+     */
+    private fun plainContext(result: TravelRetriever.Result): String = result.venues.joinToString("\n") { hit ->
+        val v = hit.venue
+        fun field(key: String) = v.card.lineSequence().firstOrNull { it.startsWith("$key: ") }?.substringAfter(": ")?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals("UNKNOWN", ignoreCase = true) }
+        val about = (field("About") ?: v.description).let { Regex("^(.+?[.!?])(\\s|$)").find(it)?.groupValues?.get(1) ?: it }.take(200)
+        val extra = listOfNotNull(field("Ages")?.let { "ages $it" }, field("Indoor")?.let { if (it == "yes") "indoor" else "outdoor" })
+        "- " + v.name.substringBefore(" (") + ": " + about.trimEnd('.') + (if (extra.isEmpty()) "" else " (" + extra.joinToString(", ") + ")") + "."
     }
 
     /**
