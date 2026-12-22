@@ -47,7 +47,12 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
         model: ai.localstudio.app.models.LocalModelSeed? = null,
         onPartial: ((String) -> Unit)? = null,
     ): Reply? {
-        val source = container.travelGuideSource(data.modelRepo, data.systemPrompt, model) ?: return null
+        // TravelModel and a model with its travel adapter were trained on the guide's prompt; any other model
+        // read its "say you do not have verified information" as a cue to refuse, then listed places anyway
+        // and wrote a second "Answer:" (Qwen 0.8B in the chat). It gets a plain request for a short list.
+        val seed = model ?: container.travelGuideAnswerSeed(data.modelRepo)
+        val plain = !container.isSmallTravelModel(data.modelRepo, seed) && container.activeLoraAdapters(seed.id).isEmpty()
+        val source = container.travelGuideSource(data.modelRepo, if (plain) PLAIN_PROMPT else data.systemPrompt, model) ?: return null
         // One real place mapped twice ("National Museum of Qatar" and "Qatar National Museum Complex", next to each other): once.
         val retrieved = retrieved.copy(venues = retrieved.venues.fold(emptyList()) { kept, hit ->
             if (kept.any { sameRealPlace(it.venue, hit.venue) }) kept else kept + hit
@@ -60,7 +65,7 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
                 source.orchestrator.handle(
                     UserRequest(
                         conversationId = "travel-" + System.currentTimeMillis(),
-                        text = "Context:\n$contextText\n\nQuestion: $question",
+                        text = if (plain) "Places:\n$contextText\n\nQuestion: $question" else "Context:\n$contextText\n\nQuestion: $question",
                         memoryEnabled = false,
                     ),
                     onPartialText = onPartial?.let { sink -> { partial -> sink(TravelAnswerText.forDisplay(partial)) } },
@@ -197,6 +202,14 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
             val stems = ca.isNotEmpty() && cb.isNotEmpty() && ca.all { x -> cb.any { pair(x, it) } } && cb.all { y -> ca.any { pair(it, y) } }
             return sameWords || stems || words(a).intersect(words(b)).isNotEmpty() || (a.contains(b) || b.contains(a))
         }
+
+        /** For a model not trained on the guide (see [answer]). */
+        const val PLAIN_PROMPT =
+            "You are a friendly family travel guide. The message gives a list of real places, then a question. " +
+                "Answer with a short list of the places from that list that fit the question best, one line each: " +
+                "the place's name, a colon, and in a few words why it fits, using only what the list says about it. " +
+                "Do not add places that are not in the list, do not make up details, prices or hours, and do not " +
+                "mention the list itself. If none fit, say so in one sentence. Answer in the language of the question."
 
         const val GENERATION_TIMEOUT_MS = 120_000L
         const val GENERATION_DEADLINE_MS = 300_000L

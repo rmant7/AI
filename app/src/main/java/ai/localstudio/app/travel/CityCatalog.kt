@@ -126,6 +126,34 @@ object CityCatalog {
         }
     }
 
+    @Volatile
+    private var placeNames: Map<String, String>? = null
+
+    /**
+     * Any city or country of the site's list the text names ("Colombia", "Sochi"), as written in the list,
+     * map or no map; null when none. Capitalized, or after "in", "to"..., as in [mentioned]. Countries too:
+     * "Colombia" is a country, not a typo of Colombo.
+     */
+    fun namedPlace(context: Context, text: String): String? {
+        val names = placeNames ?: synchronized(this) {
+            placeNames ?: HashMap<String, String>().also { m ->
+                all(context).forEach { c ->
+                    if (c.name.length >= 4) m.putIfAbsent(fold(c.name), c.name)
+                    if (c.country.length >= 4) m.putIfAbsent(fold(c.country), c.country)
+                }
+                placeNames = m
+            }
+        }
+        val words = Regex("[\\p{L}][\\p{L}'-]*").findAll(text).map { it.value }.toList()
+        for (len in 3 downTo 1) {
+            for (i in 0..words.size - len) {
+                if (!(words[i].first().isUpperCase() || (i > 0 && fold(words[i - 1]) in PREPOSITIONS))) continue
+                names[fold(words.subList(i, i + len).joinToString(" "))]?.let { return it }
+            }
+        }
+        return null
+    }
+
     /** By name as the rest of the app keeps it (the city's name, no country). */
     fun byName(context: Context, name: String): City? = all(context).firstOrNull { it.name.equals(name, ignoreCase = true) }
 

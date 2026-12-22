@@ -708,4 +708,5 @@
     <string name="travel_model_too_big">The model needs about %1$s of free memory, and only %2$s is free right now. Pick another downloaded model to answer with, or close other apps and ask again.</string>
     <string name="travel_chat_where">Where they are</string>
     <string name="travel_chat_all_on_map">Show them all on the map</string>
+    <string name="travel_chat_no_map">There is no map of %1$s on this phone yet, so I have no places there to answer from. Download an area of it, then ask again.\n\n[📍 Open the map](%2$s)</string>
 </resources>

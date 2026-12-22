@@ -1279,22 +1279,48 @@ class ChatActivity : AppCompatActivity() {
         return true
     }
 
+    /** Where a chat message points: a city with places on the phone, or a place with no map here yet. */
+    private sealed class TravelTarget {
+        data class Found(val city: String) : TravelTarget()
+        data class NoMap(val place: String) : TravelTarget()
+    }
+
     /**
      * The city or downloaded area [text] is about: one of the guide's cities, or a map downloaded on
      * the phone ("what to do with kids in Sochi?"), named in the message or earlier in the conversation.
+     * A real place of the site's list with no map here ("Colombia", a country, not a typo of Colombo)
+     * is [TravelTarget.NoMap]: another city's places would be a wrong answer.
      */
-    private fun travelCityOf(text: String, history: List<ConversationTurn>, answerer: ai.localstudio.app.travel.TravelGuideAnswerer): String? {
-        fun named(t: String): String? = answerer.cities.find(t)?.city ?: run {
+    private fun travelTargetOf(text: String, history: List<ConversationTurn>, answerer: ai.localstudio.app.travel.TravelGuideAnswerer): TravelTarget? {
+        val fold = ai.localstudio.app.travel.CityCatalog::fold
+        fun named(t: String): TravelTarget? {
             val areas = ai.localstudio.app.travel.CityMapPacks.installedAreas(this)
-            val folded = ai.localstudio.app.travel.CityCatalog.fold(t)
-            // The longest name first: "Sri Jayawardenepura Kotte" before "Kotte".
+            // A downloaded area by its own name, the longest first: "Sri Jayawardenepura Kotte" before "Kotte".
             areas.sortedByDescending { it.length }.firstOrNull { area ->
-                Regex("(^|[^\\p{L}])" + Regex.escape(ai.localstudio.app.travel.CityCatalog.fold(area)) + "($|[^\\p{L}])").containsMatchIn(folded)
-            } ?: ai.localstudio.app.travel.CityCatalog.mentioned(this, t)?.name
-                ?.takeIf { ai.localstudio.app.travel.CityMapPacks.isInstalled(this, it) }
+                Regex("(^|[^\\p{L}])" + Regex.escape(fold(area)) + "($|[^\\p{L}])").containsMatchIn(fold(t))
+            }?.let { return TravelTarget.Found(it) }
+            val place = ai.localstudio.app.travel.CityCatalog.namedPlace(this, t)
+            val guide = answerer.cities.find(t)
+            if (guide != null) {
+                // The guide's spelling help ("Pristine", "Kolomba") but never over a real place of another name.
+                val real = place?.takeIf { fold(it) != fold(guide.city) && fold(guide.word).let { w -> w == fold(it) || fold(it).contains(w) } }
+                if (real == null) return TravelTarget.Found(guide.city)
+            }
+            if (place != null) {
+                return if (ai.localstudio.app.travel.CityMapPacks.isInstalled(this, place)) TravelTarget.Found(place) else TravelTarget.NoMap(place)
+            }
+            return null
         }
-        return named(text) ?: history.asReversed().filter { it.role == Message.ROLE_USER }.firstNotNullOfOrNull { named(it.text) }
+        named(text)?.let { return it }
+        return history.asReversed().filter { it.role == Message.ROLE_USER }
+            .firstNotNullOfOrNull { turn -> (named(turn.text) as? TravelTarget.Found) }
     }
+
+    /** Asking about places: kids, what to do or see, where to go or eat. Mentioning a city in passing is not. */
+    private val PLACES_QUESTION = Regex(
+        "\\b(kids?|children|child|family|families|visit|see|do|go|places?|attractions?|museums?|parks?|zoo|playgrounds?|eat|restaurants?|cafes?|beach|things)\\b",
+        RegexOption.IGNORE_CASE,
+    )
 
     /**
      * The chat's turn on any downloaded model (Qwen, LFM, Gemma without the adapter...) when the message
@@ -1309,8 +1335,22 @@ class ChatActivity : AppCompatActivity() {
         seed: ai.localstudio.app.models.LocalModelSeed,
     ): Boolean {
         val answerer = travelAnswerer ?: ai.localstudio.app.travel.TravelGuideAnswerer(container, data).also { travelAnswerer = it }
-        val city = travelCityOf(text, history, answerer) ?: return false
         val startedAt = System.currentTimeMillis()
+        val city = when (val target = travelTargetOf(text, history, answerer)) {
+            null -> return false
+            is TravelTarget.Found -> target.city
+            is TravelTarget.NoMap -> {
+                if (!PLACES_QUESTION.containsMatchIn(text)) return false
+                container.appLog.record("TRAVEL_CHAT", "${target.place}: no map on the phone, said so (${seed.title})")
+                val link = "localai://map?city=" + android.net.Uri.encode(target.place) + "&ids="
+                adapter.add(Message.assistant(body = getString(R.string.travel_chat_no_map, target.place, link), details = null).copy(timestamp = startedAt))
+                binding.messages.scrollToPosition(adapter.itemCount - 1)
+                persist()
+                isGenerating = false
+                setBusy(false)
+                return true
+            }
+        }
         generationJob = lifecycleScope.launch {
             val retriever = withContext(Dispatchers.Default) { answerer.retrieverFor(city) }
             val topic = retriever.offTopic(text, city)
