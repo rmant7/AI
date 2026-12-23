@@ -485,8 +485,19 @@ std::string applyChatTemplate(Session *session, const std::string &system, const
         LOGE("chat template present but llama_chat_apply_template failed; using the generic scaffold");
         return genericInstructScaffold(system, user);
     }
+    std::string prompt(buffer.data(), written);
+    // Qwen 3 / 3.5 templates switch thinking with enable_thinking, which the legacy formatter above
+    // cannot pass: the model then sometimes thinks for hundreds of tokens before answering (Qwen 3.5
+    // 0.8B spent all 640 tokens of a travel answer inside <think>). An empty think block is what the
+    // template itself writes with thinking off, the small Qwen 3.5 models' default.
+    if (strstr(tmpl, "enable_thinking") != nullptr && strstr(tmpl, "<think>") != nullptr &&
+        prompt.size() >= 10 && prompt.compare(prompt.size() - 10, 10, "assistant\n") == 0) {
+        prompt += "<think>\n\n</think>\n\n";
+        session->lastTemplateInfo = "applied (thinking off)";
+        return prompt;
+    }
     session->lastTemplateInfo = "applied";
-    return std::string(buffer.data(), written);
+    return prompt;
 }
 
 struct DecodeLoopResult {
