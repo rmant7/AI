@@ -72,6 +72,8 @@ class TravelGuideAnswerer(private val container: AppContainer, val data: TravelG
                 )
             }
         }
+        // What the model itself wrote, before any cleanup: a short answer replaced by the places list is checkable.
+        container.appLog.record("TRAVEL", "model wrote ${reply.text.length} chars: " + reply.text.take(400).replace('\n', ' '))
         val also = retrieved.alsoFor(reply.text)
         val checked = TravelAnswerText.dropUnsupported(TravelAnswerText.clean(reply.text), retrieved.venues.map { it.venue })
         if (checked.dropped > 0) container.appLog.record("TRAVEL", "dropped ${checked.dropped} answer lines naming no place from the context")
